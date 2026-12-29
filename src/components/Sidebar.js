@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import FilterEditModal from './FilterEditModal';
+import React, { useState, useEffect } from 'react';
 import ConfirmDialog from './ConfirmDialog';
 import Avatar from './Avatar';
 import { UpIcon, DownIcon } from './Icons';
@@ -44,45 +43,33 @@ function SensorButton({ camera, temperature, battery, onOpen }) {
     );
 }
 
-// Groups and cameras. A column on desktop; a panel over the page elsewhere (CSS).
+// Groups and cameras. A column on desktop. Elsewhere the Cameras screen is used,
+// and this opens over it for renaming, reordering and deleting (CSS).
 function Sidebar({
-    user, cameras, filters, filterOrder, currentScope, onSelectScope, onResetScope, onSaveFilters,
+    user, cameras, filters, filterOrder, currentScope, onSelectScope, onResetScope, onSaveFilters, onEditGroup,
     temperatures, batteries, onOpenSensors, onOpenAccount, isOpen, onClose,
 }) {
     const [editingGroups, setEditingGroups] = useState(false);
     const [editingCameras, setEditingCameras] = useState(false);
-    const [isFilterModalOpen, setFilterModalOpen] = useState(false);
-    const [editingFilter, setEditingFilter] = useState(null);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(null);
+
+    // Opened over the page, it is there for editing
+    useEffect(() => {
+        setEditingGroups(isOpen);
+        setEditingCameras(isOpen);
+    }, [isOpen]);
 
     // A date search still highlights the view it looks into
     const activeScope = baseScope(currentScope);
-
-    const openFilterModal = (filter) => {
-        setEditingFilter(filter);
-        setFilterModalOpen(true);
-    };
 
     // Rebuild the groups in the given order (their order is the saved order)
     const inOrder = (names, source = filters) =>
         Object.fromEntries(names.map(name => [name, source[name]]));
 
-    const handleSaveFilter = ({ name, operator, value }) => {
-        const definition = { operator, value };
-        if (editingFilter && editingFilter.name !== name) {
-            // Renamed: keep its place in the list
-            onSaveFilters(Object.fromEntries(Object.keys(filters).map(key =>
-                (key === editingFilter.name ? [name, definition] : [key, filters[key]]))));
-        } else {
-            onSaveFilters({ ...filters, [name]: definition });
-        }
-        setFilterModalOpen(false);
-    };
-
     const handleDeleteFilter = (filterName) => {
         onSaveFilters(inOrder(Object.keys(filters).filter(name => name !== filterName)));
         setShowDeleteConfirm(null);
-        if (currentScope === `filter:${filterName}`) {
+        if (activeScope === `filter:${filterName}`) {
             onResetScope();
         }
     };
@@ -101,7 +88,7 @@ function Sidebar({
     return (
         <aside className={`views${isOpen ? ' open' : ''}`} aria-label="Cameras and groups">
             <div className="views-header">
-                <h2><span className="views-title-wide">Security Videos</span><span className="views-title-narrow">Cameras</span></h2>
+                <h2><span className="views-title-wide">Security Videos</span><span className="views-title-narrow">Edit cameras</span></h2>
                 <button type="button" className="text-button views-close" onClick={onClose}>Done</button>
             </div>
 
@@ -124,7 +111,7 @@ function Sidebar({
                             {row(`filter:${name}`, name)}
                             {editingGroups && (
                                 <div className="row-actions">
-                                    <button type="button" className="row-action text" aria-label={`Edit ${name}`} onClick={() => openFilterModal({ name })}>Edit</button>
+                                    <button type="button" className="row-action text" aria-label={`Edit ${name}`} onClick={() => onEditGroup(name)}>Edit</button>
                                     <button type="button" className="row-action text" aria-label={`Delete ${name}`} onClick={() => setShowDeleteConfirm(name)}>Delete</button>
                                     <MoveButtons name={name} index={index} count={filterOrder.length}
                                         onMove={(step) => onSaveFilters(inOrder(move(filterOrder, index, step)))} />
@@ -133,7 +120,7 @@ function Sidebar({
                         </li>
                     ))}
                 </ul>
-                <button type="button" className="new-group" onClick={() => openFilterModal(null)}>+ New group</button>
+                <button type="button" className="new-group" onClick={() => onEditGroup(null)}>+ New group</button>
 
                 {cameras.length > 0 && (
                     <>
@@ -164,16 +151,6 @@ function Sidebar({
                 <Avatar user={user} />
                 <span>Account · Appearance</span>
             </button>
-
-            {isFilterModalOpen && (
-                <FilterEditModal
-                    filter={editingFilter}
-                    filters={filters}
-                    cameras={cameras}
-                    onSave={handleSaveFilter}
-                    onCancel={() => setFilterModalOpen(false)}
-                />
-            )}
 
             {showDeleteConfirm && (
                 <ConfirmDialog

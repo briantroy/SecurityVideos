@@ -13,7 +13,7 @@ jest.mock('../api', () => ({
 // Mock child components to simplify testing
 jest.mock('../components/Sidebar', () => () => <div data-testid="sidebar" />);
 
-jest.mock('../components/SensorModal', () => () => null);
+jest.mock('../components/SensorSheet', () => () => null);
 
 jest.mock('../components/Timeline', () => ({ scope }) => (
   <div data-testid="timeline">Timeline: {scope}</div>

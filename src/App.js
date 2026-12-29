@@ -9,8 +9,12 @@ import ViewHeader from './components/ViewHeader';
 import Sheet from './components/Sheet';
 import GoToTime from './components/GoToTime';
 import AccountSheet from './components/AccountSheet';
-import SensorModal from './components/SensorModal';
+import SensorSheet from './components/SensorSheet';
+import CamerasScreen from './components/CamerasScreen';
+import GroupEditor from './components/GroupEditor';
 import useSensors, { isBatteryLow } from './hooks/useSensors';
+import useLatestFrames from './hooks/useLatestFrames';
+import useSameMoment from './hooks/useSameMoment';
 import { baseScope } from './scopes';
 import { getCameraList, saveCameraConfig } from './api';
 import { API_HOST } from './api';
@@ -44,6 +48,9 @@ const GOOGLE_DOMAIN_ALLOWED = "brianandkelly.ws";
 // 'light' or 'dark' when picked by hand; absent means follow the system
 const THEME_KEY = 'theme-choice';
 
+// The width from which App.css keeps the groups and cameras on screen
+const SIDEBAR_QUERY = '(min-width: 1200px) and (min-height: 500px)';
+
 const systemPrefersDark = () =>
     Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
@@ -72,9 +79,13 @@ function App() {
         const saved = localStorage.getItem('lastScope') || 'latest';
         return saved.startsWith('search:') ? localStorage.getItem('lastNonSearchScope') || 'latest' : saved;
     });
-    // What is open over the page: null, 'cameras', 'goto' or 'account'
+    // What is open over the page: null, 'cameras', 'manage', 'goto' or 'account'
     const [panel, setPanel] = useState(null);
     const [sensorCamera, setSensorCamera] = useState(null);
+    // The group being created or changed: null, or { name } (null name for new)
+    const [groupEditor, setGroupEditor] = useState(null);
+    // Changed to reload the list when the group on screen is edited
+    const [viewVersion, setViewVersion] = useState(0);
     // Filled in by the event list, for the header and player controls
     const listNav = useRef({});
     const [listStatus, setListStatus] = useState({});
@@ -83,6 +94,9 @@ function App() {
     const [selectedMedia, setSelectedMedia] = useState(null);
     // Offline video popup state
     const [showOfflineVideoPopup, setShowOfflineVideoPopup] = useState(false);
+    // Pictures are only needed while cameras are being chosen between
+    const frames = useLatestFrames(cameras, panel === 'cameras' || Boolean(groupEditor));
+    const relatedClips = useSameMoment(selectedMedia);
 
     // Dark mode: Apply class to root element and update meta theme-color
     useEffect(() => {
@@ -119,7 +133,6 @@ function App() {
             try {
                 const res = await fetch(`${API_HOST}/auth/status`, { credentials: 'include' });
                 if (res.ok) {
-                    setUserToken('jwt-set');
                     const data = await res.json();
                     
                     // Only set user data if it's actually present
@@ -135,6 +148,8 @@ function App() {
                         
                         // Keep existing localStorage user data if available
                     }
+                    // Last, so the first list of events is loaded knowing who is watching
+                    setUserToken('jwt-set');
                 } else {
                     setUserToken(null);
                     localStorage.removeItem('user');
@@ -198,6 +213,8 @@ function App() {
         setFilters({});
         setFilterOrder([]);
         setPanel(null);
+        setGroupEditor(null);
+        setSensorCamera(null);
         setSelectedMedia(null);
     }, []);
 
@@ -251,6 +268,19 @@ function App() {
         setPanel(null);
     };
     const closePanel = useCallback(() => setPanel(null), []);
+
+    // With the sidebar showing there is no Cameras screen to open, or to leave
+    // open (and pausing the player) after the window is widened
+    useEffect(() => {
+        if (!window.matchMedia) return undefined;
+        const sidebar = window.matchMedia(SIDEBAR_QUERY);
+        const close = () => {
+            if (sidebar?.matches) setPanel(open => (open === 'cameras' || open === 'manage' ? null : open));
+        };
+        close();
+        sidebar?.addEventListener('change', close);
+        return () => sidebar?.removeEventListener('change', close);
+    }, [panel]);
     const backToLive = () => selectScope(baseScope(currentScope));
 
     // Handler to save filters and/or cameras after any modification (create/update/delete/reorder)
@@ -275,6 +305,7 @@ function App() {
             await saveCameraConfig(camerasToSave, updatedFilters);
             // Success - optimistic update was correct
             console.log('Configuration saved successfully');
+            return true;
         } catch (error) {
             // Rollback on failure
             setFilters(prevFilters);
@@ -285,8 +316,27 @@ function App() {
 
             console.error('Failed to save configuration:', error);
             alert(`Failed to save configuration: ${error.message}`);
+            return false;
         }
     }, [cameras, filters, filterOrder]);
+
+    const saveGroup = async ({ name, operator, value }) => {
+        const previous = groupEditor.name;
+        const definition = { operator, value };
+        // A renamed group keeps its place in the list
+        const updated = previous && previous !== name
+            ? Object.fromEntries(Object.keys(filters).map(key => (key === previous ? [name, definition] : [key, filters[key]])))
+            : { ...filters, [name]: definition };
+        const onScreen = Boolean(previous) && baseScope(currentScope) === `filter:${previous}`;
+        setGroupEditor(null);
+
+        // The server looks groups up by name, so reload only after it has the change
+        if ((await handleSaveFilters(updated)) && onScreen) {
+            localStorage.setItem('lastNonSearchScope', `filter:${name}`);
+            if (previous !== name && currentScope === `filter:${previous}`) setCurrentScope(`filter:${name}`);
+            else setViewVersion(version => version + 1);
+        }
+    };
 
     if (!userToken) {
         return (
@@ -326,16 +376,17 @@ function App() {
                     onSelectScope={selectScope}
                     onResetScope={() => setCurrentScope('latest')}
                     onSaveFilters={handleSaveFilters}
+                    onEditGroup={(name) => setGroupEditor({ name })}
                     temperatures={temperatures}
                     batteries={batteries}
                     onOpenSensors={setSensorCamera}
                     onOpenAccount={() => setPanel('account')}
-                    isOpen={panel === 'cameras'}
-                    onClose={closePanel}
+                    isOpen={panel === 'manage'}
+                    onClose={() => setPanel('cameras')}
                 />
-                {panel === 'cameras' && <div className="views-backdrop" onClick={closePanel} />}
+                {panel === 'manage' && <div className="views-backdrop" onClick={() => setPanel('cameras')} />}
                 <Navigation
-                    active={panel || 'events'}
+                    active={panel === 'manage' ? 'cameras' : panel || 'events'}
                     onSelect={(id) => setPanel(id === 'events' ? null : id)}
                     user={user}
                 />
@@ -355,6 +406,10 @@ function App() {
                         onOfflineVideoError={() => setShowOfflineVideoPopup(true)}
                         onNewer={listStatus.hasNewer ? () => listNav.current.newer() : undefined}
                         onOlder={listStatus.hasOlder ? () => listNav.current.older() : undefined}
+                        related={relatedClips}
+                        onRelatedPlay={(clip) => listNav.current.markVideo?.(clip)}
+                        keysEnabled={!panel && !sensorCamera && !groupEditor && !showOfflineVideoPopup}
+                        paused={panel === 'cameras' || panel === 'manage'}
                     />
                 </main>
                 <section className="timeline-panel" aria-label="Events">
@@ -374,6 +429,7 @@ function App() {
                         </button>
                     )}
                     <Timeline
+                        key={viewVersion}
                         scope={currentScope}
                         selectedMedia={selectedMedia}
                         setSelectedMedia={setSelectedMedia}
@@ -384,6 +440,33 @@ function App() {
                     />
                 </section>
             </div>
+            {panel === 'cameras' && (
+                <CamerasScreen
+                    user={user}
+                    cameras={cameras}
+                    groups={filterOrder}
+                    currentScope={currentScope}
+                    frames={frames}
+                    temperatures={temperatures}
+                    batteries={batteries}
+                    onSelectScope={selectScope}
+                    onOpenSensors={setSensorCamera}
+                    onNewGroup={() => setGroupEditor({ name: null })}
+                    onEdit={() => setPanel('manage')}
+                    onClose={closePanel}
+                    onOpenAccount={() => setPanel('account')}
+                />
+            )}
+            {groupEditor && (
+                <GroupEditor
+                    name={groupEditor.name}
+                    filters={filters}
+                    cameras={cameras}
+                    frames={frames}
+                    onSave={saveGroup}
+                    onCancel={() => setGroupEditor(null)}
+                />
+            )}
             {panel === 'goto' && (
                 <Sheet title="Go to a time" onClose={closePanel}>
                     <GoToTime scope={currentScope} onSearch={selectScope} onBackToLive={backToLive} />
@@ -395,7 +478,7 @@ function App() {
                 </Sheet>
             )}
             {sensorCamera && (
-                <SensorModal
+                <SensorSheet
                     camera={sensorCamera}
                     temperature={temperatures[sensorCamera]}
                     battery={batteries[sensorCamera]}

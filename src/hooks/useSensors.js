@@ -28,3 +28,7 @@ export default function useSensors(enabled) {
 }
 
 export const isBatteryLow = (battery) => Boolean(battery) && battery.battery !== 'ok';
+
+// The collector stores Blink's own whole number, whose unit is not confirmed,
+// so only a value that can only be volts is labelled as volts
+export const volts = (value) => (value == null || value >= 10 ? null : `${value} V`);

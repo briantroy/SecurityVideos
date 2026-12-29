@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import MediaViewer from '../MediaViewer';
+import { dayAndTime } from '../../timeLabels';
 
 const mockEventGroup = [
   {
@@ -32,7 +33,18 @@ describe('MediaViewer', () => {
     jest.clearAllMocks();
     // jsdom cannot play media
     jest.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+    jest.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   });
+
+  const playing = (container) => container.querySelector('video').getAttribute('src');
+  const title = (container) => container.querySelector('.media-camera').textContent;
+  const otherCamera = {
+    object_key: 'video-9',
+    event_ts: Date.now() + 5000,
+    camera_name: 'Driveway',
+    video_name: 'video9.mp4',
+    uri: 'https://example.com/video9.mp4'
+  };
 
   test('renders nothing when no event group provided', () => {
     const { container } = render(<MediaViewer event={null} />);
@@ -62,12 +74,10 @@ describe('MediaViewer', () => {
   });
 
   test('shows camera name and timestamp', () => {
-    render(<MediaViewer event={mockEventGroup} />);
+    const { container } = render(<MediaViewer event={mockEventGroup} />);
 
-    expect(screen.getByText('Front Door')).toBeInTheDocument();
-
-    const expectedDate = new Date(mockEventGroup[0].event_ts).toLocaleString();
-    expect(screen.getByText(expectedDate)).toBeInTheDocument();
+    expect(title(container)).toBe('Front Door');
+    expect(screen.getByText(dayAndTime(mockEventGroup[0].event_ts))).toBeInTheDocument();
   });
 
   test('offers each clip of a multi-clip event', () => {
@@ -87,8 +97,72 @@ describe('MediaViewer', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clip 2 of 2: Back Yard' }));
 
-    expect(screen.getByText('Back Yard')).toBeInTheDocument();
-    expect(container.querySelector('video')).toHaveAttribute('src', 'https://example.com/video2.mp4');
+    expect(title(container)).toBe('Back Yard');
+    expect(playing(container)).toBe('https://example.com/video2.mp4');
+  });
+
+  test('a new event starts at its first clip', () => {
+    const { container, rerender } = render(<MediaViewer event={mockEventGroup} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Clip 2 of 2: Back Yard' }));
+
+    rerender(<MediaViewer event={[...mockEventGroup]} />);
+
+    expect(playing(container)).toBe('https://example.com/video1.mp4');
+  });
+
+  test('moves to the next clip of the event, but not on to other cameras', () => {
+    const { container } = render(<MediaViewer event={mockEventGroup} related={[otherCamera]} />);
+
+    fireEvent.ended(container.querySelector('video'));
+    expect(playing(container)).toBe('https://example.com/video2.mp4');
+    fireEvent.ended(container.querySelector('video'));
+    expect(playing(container)).toBe('https://example.com/video2.mp4');
+  });
+
+  test('plays another camera from the same moment without marking the event watched', () => {
+    const onPlay = jest.fn();
+    const onRelatedPlay = jest.fn();
+    const markVideoAsViewed = jest.fn();
+    const group = [mockEventGroup[0]];
+    Object.assign(group, { onPlay, markVideoAsViewed });
+    const { container } = render(<MediaViewer event={group} related={[otherCamera]} onRelatedPlay={onRelatedPlay} />);
+    markVideoAsViewed.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Same moment: Driveway' }));
+    fireEvent.play(container.querySelector('video'));
+
+    expect(title(container)).toBe('Driveway');
+    expect(onRelatedPlay).toHaveBeenCalledWith(otherCamera);
+    expect(onPlay).not.toHaveBeenCalled();
+    expect(markVideoAsViewed).not.toHaveBeenCalled();
+  });
+
+  test('is controlled from the keyboard', () => {
+    const onNewer = jest.fn();
+    const onOlder = jest.fn();
+    const { container } = render(<MediaViewer event={mockEventGroup} onNewer={onNewer} onOlder={onOlder} />);
+
+    fireEvent.keyDown(document.body, { key: 'ArrowUp' });
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+    fireEvent.keyDown(document.body, { key: ' ' });
+    fireEvent.keyDown(document.body, { key: ']' });
+
+    expect(onNewer).toHaveBeenCalledTimes(1);
+    expect(onOlder).toHaveBeenCalledTimes(1);
+    expect(window.HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    expect(playing(container)).toBe('https://example.com/video2.mp4');
+  });
+
+  test('leaves the keyboard alone while typing or when something covers the player', () => {
+    const onOlder = jest.fn();
+    const { rerender } = render(<><input aria-label="Name" /><MediaViewer event={mockEventGroup} onOlder={onOlder} /></>);
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'ArrowDown' });
+    rerender(<><input aria-label="Name" /><MediaViewer event={mockEventGroup} onOlder={onOlder} keysEnabled={false} /></>);
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+    rerender(<><div role="dialog" /><MediaViewer event={mockEventGroup} onOlder={onOlder} /></>);
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+
+    expect(onOlder).not.toHaveBeenCalled();
   });
 
   test('steps to newer and older events, and disables a direction with nowhere to go', () => {
