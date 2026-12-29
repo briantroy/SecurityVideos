@@ -2,6 +2,13 @@
 
 Copies of the code running in AWS (us-east-1) as of 2026-12-29. Each folder is named after its Lambda function, and each downloaded package matched Lambda's SHA-256 checksum. Editing a file here does not deploy it.
 
+## Changed since the copy, not yet deployed
+
+- `camera_temperatures` and `camera_batteries`: the `latest` request now takes camera names from `camera-info.json` in the `security-alarms-metadata` bucket instead of scanning the whole history table, which had grown too large to read before the function timed out. Both now need `s3:GetObject` on that file. Only cameras that have uploaded video are returned.
+- `camera_temperatures` and `camera_batteries`: they no longer log the incoming request.
+
+## Settings
+
 Every function uses the handler `lambda_function.lambda_handler`. Layers and environment variable values are not included.
 
 | Function | Called by | Runtime | Memory (MB) | Timeout (s) | Environment variables | Layers |

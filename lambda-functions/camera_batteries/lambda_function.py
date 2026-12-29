@@ -10,6 +10,11 @@ dynamodb = boto3.resource('dynamodb')
 table_name = os.environ.get('DYNAMODB_TABLE_NAME', 'camera_battery_history')
 table = dynamodb.Table(table_name)
 
+# Camera list maintained by the video upload function
+s3 = boto3.client('s3')
+CAMERA_METADATA_BUCKET = 'security-alarms-metadata'
+CAMERA_METADATA_KEY = 'camera-info.json'
+
 ALLOWED_ORIGINS = {
     "https://security-videos.brianandkelly.ws",
     "https://sec-vid-dev.brianandkelly.ws",
@@ -25,30 +30,24 @@ class DecimalEncoder(json.JSONEncoder):
         return super(DecimalEncoder, self).default(obj)
 
 
+def get_camera_names():
+    """
+    Names of the cameras that have uploaded video.
+    Do not collect these by scanning the history table: it keeps growing,
+    and the scan outlasts the function timeout.
+    """
+    response = s3.get_object(Bucket=CAMERA_METADATA_BUCKET, Key=CAMERA_METADATA_KEY)
+    metadata = json.loads(response['Body'].read().decode('utf-8'))
+    return list(metadata['camera-last-video'])
+
+
 def get_latest_for_all_cameras(cors_headers):
     """
     Get the most recent battery reading for each camera.
     Returns a dict with camera names as keys and their latest readings.
     """
     try:
-        # Scan to get all unique camera names
-        response = table.scan(
-            ProjectionExpression='camera_name'
-        )
-
-        # Get unique camera names
-        camera_names = set()
-        for item in response.get('Items', []):
-            camera_names.add(item['camera_name'])
-
-        # Handle pagination if necessary
-        while 'LastEvaluatedKey' in response:
-            response = table.scan(
-                ProjectionExpression='camera_name',
-                ExclusiveStartKey=response['LastEvaluatedKey']
-            )
-            for item in response.get('Items', []):
-                camera_names.add(item['camera_name'])
+        camera_names = get_camera_names()
 
         # Get latest reading for each camera
         results = {}
@@ -169,8 +168,6 @@ def lambda_handler(event, context):
         GET /battery/latest - Get latest battery reading for all cameras
         GET /battery/history?camera=<name>&hours=<hours> - Get battery history for a camera
     """
-
-    print(f"Event: {json.dumps(event)}")
 
     # Get the Origin header (handle both possible capitalizations)
     origin = event.get('headers', {}).get('origin') or event.get('headers', {}).get('Origin')
