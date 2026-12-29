@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import EventCard from './EventCard';
-import MediaViewer from './MediaViewer';
 import { getEvents, markVideoAsViewed as apiMarkVideoAsViewed, markEventAsViewed as apiMarkEventAsViewed } from '../api';
+import { isSearch, searchTime } from '../scopes';
+import { dayLabel } from '../timeLabels';
 
 const groupEvents = (events) => {
     if (events.length === 0) {
@@ -33,7 +34,14 @@ const groupEvents = (events) => {
 
 
 
-const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia, user }) => {
+// Fetch the next page once the end of the list is this close to the screen
+const LOAD_AHEAD_PX = 600;
+// Coming back after longer than this reloads the view; sooner just adds new videos
+const RELOAD_AFTER_AWAY_MS = 5 * 60 * 1000;
+
+// navRef receives { refresh, newer, older, markVideo } for the header and the
+// player; onStatus reports what those controls should show
+const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStatus, onBackToLive }) => {
     const [events, setEvents] = useState([]);
     const [groupedEvents, setGroupedEvents] = useState([]);
     const [seenGroups, setSeenGroups] = useState(() => {
@@ -52,58 +60,57 @@ const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia,
     const [videoDate, setVideoDate] = useState(new Date());
     const videoDateRef = useRef(videoDate);
     const [zeroEntryCount, setZeroEntryCount] = useState(0);
-    const [noEventsDate, setNoEventsDate] = useState(null);
-    const lastEffectKey = useRef(null);
-    const observer = useRef();
+    const [reachedEnd, setReachedEnd] = useState(false);
     // Store the first event_ts for each scope for later use
     const [firstEventTsByScope, setFirstEventTsByScope] = useState({});
     const [refreshing, setRefreshing] = useState(false);
+    const [updatedAt, setUpdatedAt] = useState(null);
     const autoRefreshTimer = useRef(null);
-    const pulldownButtonRef = useRef(null);
-    const viewKeyRef = useRef('');
-    const loadingRef = useRef(false); // <--- add loadingRef
+    const listRef = useRef(null);
+    const scrollToSelected = useRef(false);
+    const markPlayedRef = useRef(null);
+    const [onlyUnwatched, setOnlyUnwatched] = useState(false);
+    // Events that were unwatched while that filter was on. Watching one does not
+    // remove it from under the viewer.
+    const keptRef = useRef(new Set());
+    // Each (re)load of a view gets a number, so late answers for an old view are ignored
+    const viewRef = useRef(0);
+    const loadingRef = useRef(null); // number of the view with a request in flight
+    const sentinelRef = useRef(null);
+    const loadMoreRef = useRef(null);
+    const hiddenAtRef = useRef(null);
+    const visibilityRef = useRef(null);
     const groupKeySetRef = useRef(new Set()); // Track rendered group keys to prevent duplicates
 
-    // Infinite scroll observer
-    const lastEventElementRef = useCallback(node => {
-        if (observer.current) observer.current.disconnect();
-        if (loadingRef.current) return; // block if already loading
-        if (node && scrollableContainer.current) {
-            observer.current = new IntersectionObserver(entries => {
-                if (
-                    entries[0].isIntersecting &&
-                    !loadingRef.current &&
-                    (lastKey !== null) // only continue if API provided a next page key
-                ) {
-                    loadEvents(true, undefined, undefined, viewKeyRef.current);
-                }
-            }, { root: scrollableContainer.current });
-            observer.current.observe(node);
-        }
-    }, [lastKey, scrollableContainer, scope]);
-
-    // Initial load and scope change
-    useEffect(() => {
-        const viewKey = `${scope}`;
-        viewKeyRef.current = viewKey;
+    // Initial load, scope change, and coming back after a while
+    const resetAndLoad = () => {
+        viewRef.current += 1;
         setSelectedMedia(null);
         setEvents([]);
         setGroupedEvents([]);
         setNextToken(null);
         setLastKey(null);
+        setReachedEnd(false);
+        setRefreshing(false);
+        setUpdatedAt(null);
         setVideoDate(new Date());
         videoDateRef.current = new Date();
         setZeroEntryCount(0);
-        setNoEventsDate(null);
         groupKeySetRef.current = new Set();
-        loadEvents(false, new Date(), 0, viewKey);
+        keptRef.current = new Set();
+        loadEvents(false, new Date(), 0);
+    };
+
+    useEffect(() => {
+        setOnlyUnwatched(false);
+        resetAndLoad();
     }, [scope]);
 
     // Main event loading logic
-    const loadEvents = (loadMore = false, dateArg, zeroTriesArg, viewKeyArg) => {
-        const viewKey = viewKeyArg || `${scope}`;
-        if (loadingRef.current) return; // block re-entry
-        loadingRef.current = true;
+    const loadEvents = (loadMore = false, dateArg, zeroTriesArg) => {
+        const view = viewRef.current;
+        if (loadingRef.current === view) return; // one request per view at a time
+        loadingRef.current = view;
         setLoading(true);
         setError(null);
 
@@ -158,10 +165,7 @@ const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia,
 
         getEvents(actualScope, options, userId)
             .then(data => {
-                if (viewKeyRef.current !== viewKey) {
-                    loadingRef.current = false;
-                    return;
-                }
+                if (viewRef.current !== view) return;
 
                 // Handle viewed data from server
                 if (data._serverViewedData) {
@@ -190,29 +194,29 @@ const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia,
                     setRenderTrigger(prev => prev + 1);
                 }
 
+                if (!loadMore) setUpdatedAt(Date.now());
                 const count = data.Items.length;
                 // Update paging key from response in ALL cases
-                const lek = data.LastEvaluatedKey || null;
+                let lek = data.LastEvaluatedKey || null;
+                // Getting back the key we just sent means asking again would never end
+                if (loadMore && lek && lastKey && lek.event_ts === lastKey.event_ts && lek.capture_date === lastKey.capture_date) {
+                    lek = null;
+                }
                 setLastKey(lek);
                 setNextToken(lek && lek.event_ts ? lek.event_ts : null);
+                setReachedEnd(!lek);
 
-                // 1. Handle 0 results: just stop here; next scroll will use updated LEK
-                if (count === 0) {
-                    if (!lek) {
-                        setNoEventsDate(date);
-                    }
-                    return;
-                }
+                // 1. Handle 0 results: with a next page key, the effect below asks again
+                if (count === 0) return;
 
                 // 2. Handle >0 results
                 setZeroEntryCount(0);
-                setNoEventsDate(null);
 
 
                 // 3. LEK already handled; no manual date paging needed
 
                 // 4. Always append new events
-                if (viewKeyRef.current !== viewKey) return; // Only update if view matches
+                const firstOnScreen = !loadMore || groupKeySetRef.current.size === 0;
                 setEvents(prevEvents => loadMore ? [...prevEvents, ...data.Items] : data.Items);
                 const incomingGroupsRaw = (actualScope === 'latest')
                     ? data.Items.map(event => [event])
@@ -241,26 +245,25 @@ const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia,
                     setGroupedEvents(incomingGroups);
                 }
                 // On first load, save the event_ts of the first event for this scope
-                if (!loadMore && data.Items.length > 0) {
+                if (firstOnScreen) {
                     setFirstEventTsByScope(prev => ({ ...prev, [scope]: data.Items[0].event_ts }));
                 }
-                if (!loadMore && data.Items.length > 0) {
-                    setSelectedMedia(incomingGroups[0]);
+                if (firstOnScreen && incomingGroups.length > 0) {
+                    // Shown but not watched until the viewer plays it
+                    const preselected = [...incomingGroups[0]];
+                    preselected.onPlay = (clip) => markPlayedRef.current(incomingGroups[0], clip);
+                    setSelectedMedia(preselected);
                 }
             })
             .catch(err => {
-                if (viewKeyRef.current !== viewKey) {
-                    loadingRef.current = false;
-                    return;
-                }
+                if (viewRef.current !== view) return;
                 console.error("Failed to fetch events:", err);
-                setError("Failed to load events. Please try again.");
+                setError("Couldn’t load events.");
             })
             .finally(() => {
-                if (viewKeyRef.current === viewKey) {
-                    setLoading(false);
-                }
-                loadingRef.current = false;
+                if (viewRef.current !== view) return;
+                setLoading(false);
+                loadingRef.current = null;
             });
     };
 
@@ -283,25 +286,35 @@ const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia,
         });
     }, [user]); // Add user dependency
 
-    const handleSelectMedia = (eventGroup) => {
+    const markEventSeen = (eventGroup) => {
         const key = makeGroupKey(eventGroup);
-        if (!seenGroups.includes(key)) {
-            const newSeenGroups = [...seenGroups, key];
-            setSeenGroups(newSeenGroups);
-            localStorage.setItem('viewedEvents', JSON.stringify(newSeenGroups));
+        setSeenGroups(previous => {
+            if (previous.includes(key)) return previous;
+            const next = [...previous, key];
+            localStorage.setItem('viewedEvents', JSON.stringify(next));
 
-            // Call API to mark event as viewed
-            // Get the timestamp of the first event in the group
+            // Call API to mark event as viewed, using the time of its first video
             if (user && user.email && eventGroup.length > 0) {
-                const firstEvent = eventGroup[0];
-                const timestamp = new Date(firstEvent.event_ts).toISOString();
-                apiMarkEventAsViewed(user.email, key, timestamp);
+                apiMarkEventAsViewed(user.email, key, new Date(eventGroup[0].event_ts).toISOString());
             }
-        }
+            return next;
+        });
+    };
+
+    const markPlayed = (eventGroup, clip) => {
+        markVideoAsViewed(clip.object_key, new Date(clip.event_ts).toISOString());
+        markEventSeen(eventGroup);
+    };
+    // Through a ref: the preselected event is set up before the user has loaded
+    markPlayedRef.current = markPlayed;
+
+    const handleSelectMedia = (eventGroup) => {
+        markEventSeen(eventGroup);
         // Always create a new array to trigger re-render even if same event is clicked
         const newSelectedMedia = [...eventGroup];
         newSelectedMedia.autoplay = true;
         newSelectedMedia.markVideoAsViewed = markVideoAsViewed;
+        newSelectedMedia.onPlay = (clip) => markPlayedRef.current(eventGroup, clip);
         // Add a unique timestamp to force re-render when clicking the same event
         newSelectedMedia._clickTime = Date.now();
         setSelectedMedia(newSelectedMedia);
@@ -310,7 +323,12 @@ const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia,
     // Pull-to-refresh handler
     const handlePullDown = () => {
         const newerThanTs = firstEventTsByScope[scope];
-        if (!newerThanTs) return; // nothing to fetch
+        if (!newerThanTs) {
+            // Only reload when there is nothing on screen to lose
+            if (!groupKeySetRef.current.size) resetAndLoad();
+            return;
+        }
+        const view = viewRef.current;
         setRefreshing(true);
 
         // Handle search scope
@@ -327,15 +345,6 @@ const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia,
         const dateToUse = searchDate || new Date();
         const formattedDate = dateToUse.toLocaleDateString('en-CA');
 
-        // Animate button as if clicked
-        if (pulldownButtonRef.current) {
-            pulldownButtonRef.current.classList.add('auto-refreshing');
-            setTimeout(() => {
-                if (pulldownButtonRef.current) {
-                    pulldownButtonRef.current.classList.remove('auto-refreshing');
-                }
-            }, 1200);
-        }
         const options = {
             num_results: actualScope.startsWith('filter:') ? 100 : 50,
             newer_than_ts: newerThanTs,
@@ -349,6 +358,8 @@ const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia,
 
         getEvents(actualScope, options, userId)
             .then(data => {
+                if (viewRef.current !== view) return;
+                setUpdatedAt(Date.now());
                 // Handle viewed data from server
                 if (data._serverViewedData) {
                     const serverData = data._serverViewedData;
@@ -404,13 +415,16 @@ const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia,
             .catch(err => {
                 console.error('Failed to fetch new events:', err);
             })
-            .finally(() => setRefreshing(false));
+            .finally(() => {
+                if (viewRef.current === view) setRefreshing(false);
+            });
     };
 
     // Auto-refresh every 5 minutes if not watching a video
     useEffect(() => {
         autoRefreshTimer.current = setInterval(() => {
-            handlePullDown();
+            // A date search stays as asked for
+            if (!scope.startsWith('search:')) handlePullDown();
         }, 300000); // 5 minutes
         return () => {
             if (autoRefreshTimer.current) {
@@ -418,6 +432,52 @@ const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia,
             }
         };
     }, [selectedMedia, scope]);
+
+    // Infinite scroll. Measuring the marker under the list works whichever
+    // element is scrolling, and whether or not the last page added anything.
+    loadMoreRef.current = () => loadEvents(true);
+    // Filtering to unwatched shortens the list, which must not page through all of
+    // history by itself; older events are then asked for with a button
+    const holdPaging = onlyUnwatched && groupedEvents.length > 0;
+    useEffect(() => {
+        if (!lastKey || loading || error || holdPaging) return undefined;
+        const check = () => {
+            const marker = sentinelRef.current;
+            if (!marker || marker.offsetParent === null) return;
+            if (marker.getBoundingClientRect().top < window.innerHeight + LOAD_AHEAD_PX) {
+                loadMoreRef.current();
+            }
+        };
+        check();
+        document.addEventListener('scroll', check, { capture: true, passive: true });
+        window.addEventListener('resize', check);
+        return () => {
+            document.removeEventListener('scroll', check, { capture: true });
+            window.removeEventListener('resize', check);
+        };
+    }, [lastKey, loading, error, holdPaging]);
+
+    // Coming back to the app should show what happened while it was away
+    visibilityRef.current = () => {
+        if (document.visibilityState === 'hidden') {
+            hiddenAtRef.current = Date.now();
+            return;
+        }
+        const away = hiddenAtRef.current ? Date.now() - hiddenAtRef.current : 0;
+        hiddenAtRef.current = null;
+        // A date search is a fixed point in the past, so leave it alone
+        if (!away || scope.startsWith('search:')) return;
+        if (away >= RELOAD_AFTER_AWAY_MS || !firstEventTsByScope[scope]) {
+            resetAndLoad();
+        } else {
+            handlePullDown();
+        }
+    };
+    useEffect(() => {
+        const listener = () => visibilityRef.current();
+        document.addEventListener('visibilitychange', listener);
+        return () => document.removeEventListener('visibilitychange', listener);
+    }, []);
 
     // Ensure unique keys at render time as a final guard
     const renderList = (() => {
@@ -432,75 +492,119 @@ const Timeline = ({ scope, scrollableContainer, selectedMedia, setSelectedMedia,
         return list;
     })();
 
+    // For 'latest' (ungrouped) watched means every video was; elsewhere the event was opened
+    const groupingScope = isSearch(scope) ? localStorage.getItem('lastNonSearchScope') || 'latest' : scope;
+    const isSeen = ({ key, group }) => (groupingScope === 'latest'
+        ? group.every(event => seenVideos.includes(event.object_key))
+        : seenGroups.includes(key));
+
+    if (onlyUnwatched) {
+        renderList.filter(item => !isSeen(item)).forEach(item => keptRef.current.add(item.key));
+    }
+    const shownList = onlyUnwatched ? renderList.filter(item => keptRef.current.has(item.key)) : renderList;
+    const showOnlyUnwatched = (only) => {
+        keptRef.current = new Set();
+        setOnlyUnwatched(only);
+    };
+
+    // Newer / Older in the player step through the events in the list, from the
+    // selected one's place in time
+    const selectedKey = Array.isArray(selectedMedia) && selectedMedia.length ? makeGroupKey(selectedMedia) : null;
+    const selectedIndex = renderList.findIndex(item => item.key === selectedKey);
+    const shownKeys = new Set(shownList.map(item => item.key));
+    const isShown = (item) => shownKeys.has(item.key);
+    const newerItem = selectedIndex < 0 ? undefined : renderList.slice(0, selectedIndex).reverse().find(isShown);
+    const olderItem = selectedIndex < 0 ? undefined : renderList.slice(selectedIndex + 1).find(isShown);
+    const hasNewer = Boolean(newerItem);
+    const hasOlder = Boolean(olderItem);
+
+    const step = (item) => {
+        if (!item) return;
+        scrollToSelected.current = true;
+        handleSelectMedia(item.group);
+    };
+    if (navRef) {
+        navRef.current = {
+            refresh: handlePullDown,
+            newer: () => step(newerItem),
+            older: () => step(olderItem),
+            markVideo: (clip) => markVideoAsViewed(clip.object_key, new Date(clip.event_ts).toISOString()),
+        };
+    }
+
+    useEffect(() => {
+        if (!scrollToSelected.current) return;
+        scrollToSelected.current = false;
+        const row = listRef.current?.querySelector('.event-card.selected');
+        row?.scrollIntoView?.({ block: 'nearest' });
+        // Keep the keyboard focus with the selection
+        if (document.activeElement?.classList.contains('event-card')) row?.focus({ preventScroll: true });
+    }, [selectedMedia]);
+
+    useEffect(() => {
+        onStatus?.({ updatedAt, refreshing, hasNewer, hasOlder });
+    }, [updatedAt, refreshing, hasNewer, hasOlder, onStatus]);
+
+    let lastDay = null;
+
     return (
-        <div className="timeline-container">
-            <div className="timeline">
-                {/* Pulldown button above the first event */}
-                <button ref={pulldownButtonRef} className={`timeline-pulldown${refreshing ? ' refreshing' : ''}`} onClick={handlePullDown} disabled={refreshing}>
-                    <span className={`refresh-icon${refreshing ? ' spinning' : ''}`} aria-label="refresh" role="img">
-                        <img src="/images/refresh-icon.png" alt="refresh" width="20" height="20" style={{display:'block'}} />
-                    </span>
-                    {refreshing ? 'Refreshing...' : 'Get New Events'}
-                </button>
-                {/* Timeline events */}
-                {renderList.map(({ key, group }, idx) => {
-                    const isSelected = selectedMedia && key === makeGroupKey(selectedMedia);
-                    
-                    // For 'latest' scope (ungrouped), check individual video views
-                    // For other scopes (grouped), check group views
-                    // Handle search scope by using the actual scope for grouping logic
-                    let actualScopeForGrouping = scope;
-                    if (scope.startsWith('search:')) {
-                        const storedScope = localStorage.getItem('lastNonSearchScope');
-                        actualScopeForGrouping = storedScope || 'latest';
-                    }
-                    const isSeen = actualScopeForGrouping === 'latest'
-                        ? group.every(event => seenVideos.includes(event.object_key))
-                        : seenGroups.includes(key);
-                    
-                    const isLast = idx === renderList.length - 1;
-                    return isLast ? (
-                        <div ref={lastEventElementRef} key={key}>
-                            <EventCard 
-                                event={group} 
-                                onSelectMedia={handleSelectMedia} 
-                                isSelected={isSelected} 
-                                isSeen={isSeen}
-                                seenVideos={seenVideos}
-                            />
-                        </div>
-                    ) : (
-                        <EventCard 
-                            key={key} 
-                            event={group} 
-                            onSelectMedia={handleSelectMedia} 
-                            isSelected={isSelected} 
-                            isSeen={isSeen}
+        <div className="timeline" ref={listRef}>
+            {isSearch(scope) && (
+                <div className="search-banner">
+                    <span>Events before <strong>{searchTime(scope).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</strong></span>
+                    <button type="button" className="text-button" onClick={onBackToLive}>Back to live</button>
+                </div>
+            )}
+            <div className="list-filter" role="group" aria-label="Show">
+                <button type="button" aria-pressed={!onlyUnwatched} onClick={() => showOnlyUnwatched(false)}>All</button>
+                <button type="button" aria-pressed={onlyUnwatched} onClick={() => showOnlyUnwatched(true)}>Not watched</button>
+            </div>
+            {shownList.map((item) => {
+                const { key, group } = item;
+                const day = dayLabel(group[0].event_ts);
+                const heading = day !== lastDay ? <h2 className="day-heading">{day}</h2> : null;
+                lastDay = day;
+
+                return (
+                    <React.Fragment key={key}>
+                        {heading}
+                        <EventCard
+                            event={group}
+                            onSelectMedia={handleSelectMedia}
+                            isSelected={key === selectedKey}
+                            isSeen={isSeen(item)}
                             seenVideos={seenVideos}
                         />
-                    );
-                })}
-                {loading && (
-                    <div className="loading-indicator" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '16px' }}>
-                        <span className="refresh-icon spinning">
-                            <img
-                                src="/images/refresh-icon.png"
-                                alt="Loading..."
-                                width={32}
-                                height={32}
-                                style={{ display: 'block' }}
-                            />
-                        </span>
-                    </div>
-                )}
-                {error && <div className="error-indicator">{error}</div>}
-                {!loading && noEventsDate && (
-                    <div className="timeline-end">No events in the last 3 days (since {noEventsDate.toLocaleDateString()})</div>
-                )}
-                {/* Removed End of timeline text */}
-            </div>
-
-            {/* MediaViewer is now rendered in App.js */}
+                    </React.Fragment>
+                );
+            })}
+            {loading && (
+                <div className="loading-indicator" role="status">
+                    <span className="spinner" aria-hidden="true" />
+                    <span className="visually-hidden">Loading events</span>
+                </div>
+            )}
+            {error && (
+                <div className="error-indicator" role="alert">
+                    {error}{' '}
+                    <button type="button" className="retry-button" onClick={() => loadEvents(Boolean(lastKey), new Date())}>
+                        Try again
+                    </button>
+                </div>
+            )}
+            {onlyUnwatched && !loading && !error && lastKey && renderList.length > 0 && (
+                <div className="timeline-end">
+                    <p>{shownList.length ? 'Checked' : 'Nothing unwatched in'} the {renderList.length} events loaded.</p>
+                    <button type="button" className="retry-button" onClick={() => loadEvents(true)}>Load older events</button>
+                </div>
+            )}
+            {!loading && !error && reachedEnd && (
+                <div className="timeline-end">
+                    {!renderList.length && 'No events found'}
+                    {renderList.length > 0 && (shownList.length ? 'End of list' : 'Nothing unwatched')}
+                </div>
+            )}
+            <div ref={sentinelRef} style={{ height: 1 }} />
         </div>
     );
 };

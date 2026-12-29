@@ -44,11 +44,17 @@ describe('EventCard', () => {
     expect(screen.getByAltText('Event thumbnail')).toBeInTheDocument();
   });
 
-  test('displays timestamp in locale format', () => {
+  test('shows the time of day, with the full date on hover', () => {
     render(<EventCard {...defaultProps} />);
 
-    const timestamp = new Date(mockEventGroup[0].event_ts).toLocaleString();
-    expect(screen.getByText(timestamp)).toBeInTheDocument();
+    const date = new Date(mockEventGroup[0].event_ts);
+    const time = screen.getByText(date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+    expect(time).toHaveAttribute('title', date.toLocaleString());
+  });
+
+  test('is a button that says when it has not been watched', () => {
+    render(<EventCard {...defaultProps} />);
+    expect(screen.getByRole('button')).toHaveTextContent('Not watched');
   });
 
   test('calls onSelectMedia when clicked', () => {
@@ -74,7 +80,7 @@ describe('EventCard', () => {
   test('displays video count badge for multiple events', () => {
     render(<EventCard {...defaultProps} event={mockMultiEventGroup} />);
 
-    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(screen.getByText('2 cams')).toBeInTheDocument();
   });
 
   test('shows multiple camera names for multi-camera events', () => {
