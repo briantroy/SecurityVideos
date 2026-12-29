@@ -14,7 +14,7 @@ export default function usePlayerKeys(enabled, actions) {
             const target = event.target;
             // Not while typing, or with something open over the page
             if (target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
-            if (document.querySelector('[role="dialog"], .modal-overlay, .popup-overlay')) return;
+            if (document.querySelector('[role="dialog"], [role="alertdialog"], .modal-overlay')) return;
 
             const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
             if (key === ' ') {

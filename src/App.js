@@ -12,36 +12,14 @@ import AccountSheet from './components/AccountSheet';
 import SensorSheet from './components/SensorSheet';
 import CamerasScreen from './components/CamerasScreen';
 import GroupEditor from './components/GroupEditor';
+import SessionEnded from './components/SessionEnded';
 import useSensors, { isBatteryLow } from './hooks/useSensors';
 import useLatestFrames from './hooks/useLatestFrames';
 import useSameMoment from './hooks/useSameMoment';
 import { baseScope } from './scopes';
-import { getCameraList, saveCameraConfig } from './api';
+import { getCameraList, saveCameraConfig, onSessionEnded } from './api';
 import { API_HOST } from './api';
 import './App.css';
-
-// Offline Video Popup Component
-const OfflineVideoPopup = ({ isVisible, onClose }) => {
-    if (!isVisible) return null;
-
-    return (
-        <div className="popup-overlay" onClick={onClose}>
-            <div className="popup-content" onClick={(e) => e.stopPropagation()}>
-                <div className="popup-header">
-                    <h3>Video Not Available</h3>
-                    <button className="popup-close" onClick={onClose}>×</button>
-                </div>
-                <div className="popup-body">
-                    <p>This video has been moved to offline storage and is no longer available for online viewing.</p>
-                    <p>Please try searching for a more recent date or contact your administrator if you need access to this content.</p>
-                </div>
-                <div className="popup-footer">
-                    <button className="popup-button" onClick={onClose}>OK</button>
-                </div>
-            </div>
-        </div>
-    );
-};
 
 const GOOGLE_CLIENT_ID = "522648161569-735fsdpk8vf40tl854ktv0kg9629hn8d.apps.googleusercontent.com";
 const GOOGLE_DOMAIN_ALLOWED = "brianandkelly.ws";
@@ -92,8 +70,9 @@ function App() {
     const { temperatures, batteries } = useSensors(userToken === 'jwt-set');
     // Lift selectedMedia state to App.js
     const [selectedMedia, setSelectedMedia] = useState(null);
-    // Offline video popup state
-    const [showOfflineVideoPopup, setShowOfflineVideoPopup] = useState(false);
+    // The API has stopped accepting the session while the app was open
+    const [sessionEnded, setSessionEnded] = useState(false);
+    useEffect(() => onSessionEnded(() => setSessionEnded(true)), []);
     // Pictures are only needed while cameras are being chosen between
     const frames = useLatestFrames(cameras, panel === 'cameras' || Boolean(groupEditor));
     const relatedClips = useSameMoment(selectedMedia);
@@ -187,6 +166,7 @@ function App() {
             } else {
                 
             }
+            setSessionEnded(false);
             setUserToken('jwt-set'); // Just to trigger UI state
         } catch (err) {
             console.error('Login failed:', err);
@@ -206,6 +186,7 @@ function App() {
             console.warn('Logout request failed:', err);
         }
         googleLogout();
+        setSessionEnded(false);
         setUserToken(null);
         setUser(null);
         localStorage.removeItem('user');
@@ -217,6 +198,17 @@ function App() {
         setSensorCamera(null);
         setSelectedMedia(null);
     }, []);
+
+    // Back to the sign-in page. Unlike signing out, this leaves Google signed in,
+    // so that signing in again is quick.
+    const signInAgain = () => {
+        setSessionEnded(false);
+        setUserToken(null);
+        setPanel(null);
+        setSensorCamera(null);
+        setGroupEditor(null);
+        setSelectedMedia(null);
+    };
 
     // Fetch camera and group lists after successful login and every 12 hours
     useEffect(() => {
@@ -231,10 +223,6 @@ function App() {
                 })
                 .catch(err => {
                     console.error("Failed to fetch camera list:", err);
-                    if (err.status === 401 || err.status === 403) {
-                        alert("Session expired or unauthorized. Please log in again.");
-                        handleSignOut();
-                    }
                 });
         }
         if (userToken === 'jwt-set') {
@@ -247,7 +235,7 @@ function App() {
         return () => {
             if (viewsRefreshTimer.current) clearInterval(viewsRefreshTimer.current);
         };
-    }, [userToken, handleSignOut]);
+    }, [userToken]);
 
     // Save scope to localStorage whenever it changes
     useEffect(() => {
@@ -315,7 +303,8 @@ function App() {
             }
 
             console.error('Failed to save configuration:', error);
-            alert(`Failed to save configuration: ${error.message}`);
+            // An ended session has its own message
+            if (!error.sessionEnded) alert(`Failed to save configuration: ${error.message}`);
             return false;
         }
     }, [cameras, filters, filterOrder]);
@@ -403,12 +392,11 @@ function App() {
                 <main className="media-viewer-panel">
                     <MediaViewer
                         event={selectedMedia}
-                        onOfflineVideoError={() => setShowOfflineVideoPopup(true)}
                         onNewer={listStatus.hasNewer ? () => listNav.current.newer() : undefined}
                         onOlder={listStatus.hasOlder ? () => listNav.current.older() : undefined}
                         related={relatedClips}
                         onRelatedPlay={(clip) => listNav.current.markVideo?.(clip)}
-                        keysEnabled={!panel && !sensorCamera && !groupEditor && !showOfflineVideoPopup}
+                        keysEnabled={!panel && !sensorCamera && !groupEditor && !sessionEnded}
                         paused={panel === 'cameras' || panel === 'manage'}
                     />
                 </main>
@@ -485,10 +473,7 @@ function App() {
                     onClose={() => setSensorCamera(null)}
                 />
             )}
-            <OfflineVideoPopup
-                isVisible={showOfflineVideoPopup}
-                onClose={() => setShowOfflineVideoPopup(false)}
-            />
+            {sessionEnded && <SessionEnded onSignIn={signInAgain} />}
         </GoogleOAuthProvider>
     );
 }

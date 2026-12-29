@@ -9,11 +9,13 @@ const NO_CLIPS = [];
 
 // related: videos from other cameras recorded around the same time
 const MediaViewer = ({
-    event: eventGroup, related = NO_CLIPS, onOfflineVideoError, onNewer, onOlder, onRelatedPlay,
+    event: eventGroup, related = NO_CLIPS, onNewer, onOlder, onRelatedPlay,
     keysEnabled = true, paused = false,
 }) => {
     // The clip picked within an event. A new event starts at its first clip.
     const [picked, setPicked] = useState({ group: null, key: null });
+    // The clip that would not load, if any
+    const [failed, setFailed] = useState({ group: null, key: null });
     const videoRef = useRef(null);
     const clipsRef = useRef(null);
     // Local state for UI sync
@@ -34,6 +36,7 @@ const MediaViewer = ({
     const currentKey = currentEvent?.object_key;
     const currentTs = currentEvent?.event_ts;
     const isOwnClip = currentIndex < own.length;
+    const unavailable = failed.group === eventGroup && failed.key === currentKey;
 
     const showClip = (clip) => {
         if (clip) setPicked({ group: eventGroup, key: clip.object_key });
@@ -127,47 +130,12 @@ const MediaViewer = ({
         localStorage.setItem(MUTE_KEY, video.muted);
     };
 
-    // Handle video load errors (403 = offline storage)
-    const handleVideoError = (e) => {
-        const video = e.target;
-        // Check if the error is likely a 403 (forbidden) - indicating offline storage
-        if (video.error && (video.error.code === video.error.MEDIA_ERR_SRC_NOT_SUPPORTED || video.error.code === video.error.MEDIA_ERR_NETWORK)) {
-            // Make a test request to check the actual HTTP status
-            fetch(video.src, { method: 'HEAD' })
-                .then(response => {
-                    if (response.status === 403) {
-                        if (onOfflineVideoError) {
-                            onOfflineVideoError();
-                        }
-                    }
-                })
-                .catch(() => {
-                    // If fetch fails, also assume it might be a 403 and show popup
-                    if (onOfflineVideoError) {
-                        onOfflineVideoError();
-                    }
-                });
-        }
-    };
-
-    // Handle image load errors
-    const handleImageError = (e) => {
-        const img = e.target;
-        // Make a test request to check the actual HTTP status
-        fetch(img.src, { method: 'HEAD' })
-            .then(response => {
-                if (response.status === 403) {
-                    if (onOfflineVideoError) {
-                        onOfflineVideoError();
-                    }
-                }
-            })
-            .catch(() => {
-                // If fetch fails, also assume it might be a 403 and show popup
-                if (onOfflineVideoError) {
-                    onOfflineVideoError();
-                }
-            });
+    // A video or picture that will not load: archived to offline storage, an old
+    // link, or the network. The browser does not say which.
+    const handleLoadError = (e) => {
+        const { error } = e.target;
+        if (error && error.code !== error.MEDIA_ERR_SRC_NOT_SUPPORTED && error.code !== error.MEDIA_ERR_NETWORK) return;
+        setFailed({ group: eventGroup, key: currentKey });
     };
 
     const togglePlay = () => {
@@ -204,7 +172,12 @@ const MediaViewer = ({
     return (
         <div className="media-viewer">
             <div className="media-container">
-                {currentEvent.video_name ? (
+                {unavailable ? (
+                    <div className="clip-unavailable" role="status">
+                        <p>This clip can’t be played. It may have moved to offline storage.</p>
+                        <button type="button" onClick={() => setFailed({ group: null, key: null })}>Try again</button>
+                    </div>
+                ) : currentEvent.video_name ? (
                     <video
                         ref={videoRef}
                         key={currentKey}
@@ -217,7 +190,7 @@ const MediaViewer = ({
                         webkit-playsinline="true"
                         onPlay={() => (isOwnClip ? eventGroup.onPlay : onRelatedPlay)?.(currentEvent)}
                         onVolumeChange={handleVolumeChange}
-                        onError={handleVideoError}
+                        onError={handleLoadError}
                         onEnded={handleVideoEnded}
                         onTimeUpdate={handleTimeUpdate}
                     />
@@ -226,7 +199,7 @@ const MediaViewer = ({
                         src={currentEvent.uri}
                         alt={`Event from ${currentEvent.camera_name || 'camera'}`}
                         className="image-embed"
-                        onError={handleImageError}
+                        onError={handleLoadError}
                     />
                 )}
             </div>

@@ -213,4 +213,28 @@ describe('MediaViewer', () => {
     expect(video).toHaveAttribute('preload', 'metadata');
     expect(video).toHaveAttribute('playsInline');
   });
+
+  test('says so in place of a clip that will not load, and keeps the controls', () => {
+    const onOlder = jest.fn();
+    const { container } = render(<MediaViewer event={mockEventGroup} onOlder={onOlder} />);
+
+    fireEvent.error(container.querySelector('video'));
+
+    expect(screen.getByRole('status')).toHaveTextContent('It may have moved to offline storage.');
+    expect(container.querySelector('video')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Older event' }));
+    expect(onOlder).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(playing(container)).toBe('https://example.com/video1.mp4');
+  });
+
+  test('another clip is tried after one that would not load', () => {
+    const { container } = render(<MediaViewer event={mockEventGroup} />);
+    fireEvent.error(container.querySelector('video'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clip 2 of 2: Back Yard' }));
+
+    expect(playing(container)).toBe('https://example.com/video2.mp4');
+  });
 });
