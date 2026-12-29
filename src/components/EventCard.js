@@ -1,9 +1,15 @@
 import React from 'react';
 
+const VIEW_LABELS = {
+    'unviewed': 'Not watched',
+    'partially-viewed': 'Partly watched',
+    'fully-viewed': 'Watched',
+};
+
 const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, seenVideos = [] }) => {
     const firstEvent = eventGroup[0];
     const eventDate = new Date(firstEvent.event_ts);
-    const cardClassName = `event-card ${isSelected ? 'selected' : ''} ${isSeen && !isSelected ? 'seen' : ''}`;
+    const cardClassName = `event-card ${isSelected ? 'selected' : ''} ${isSeen && !isSelected ? 'seen' : ''} ${isSeen ? '' : 'unwatched'}`;
     const uniqueCameras = Array.from(new Set(eventGroup.map(e => e.camera_name))).filter(Boolean);
 
     // Analyze viewing status per camera
@@ -35,18 +41,18 @@ const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, seenV
                 )}
             </div>
             <div className="event-card-body">
-                <div className="event-card-header">
-                    <span className="timestamp">{eventDate.toLocaleString()}</span>
-                </div>
                 <div className="event-card-cameras" aria-label="Cameras in this group">
                     {uniqueCameras.map((name) => {
                         const viewStatus = getCameraViewStatus(name);
                         return (
-                            <span key={name} className={`camera-chip camera-chip--${viewStatus}`}>
+                            <span key={name} className={`camera-chip camera-chip--${viewStatus}`} title={VIEW_LABELS[viewStatus]}>
                                 {name}
                             </span>
                         );
                     })}
+                </div>
+                <div className="event-card-header">
+                    <span className="timestamp">{eventDate.toLocaleString()}</span>
                 </div>
                 <div className="event-card-details">
                     <span className="event-type">{firstEvent.event_type}</span>

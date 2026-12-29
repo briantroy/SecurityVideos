@@ -41,17 +41,8 @@
   --media-info-bg: #fff;
   --media-container-bg: #111;
 
-  --chip-bg: #eef6fd;
-  --chip-text: #1f4f78;
-  --chip-border: #3498db;
 
-  --chip-unviewed-bg: #f8f9fa;
-  --chip-unviewed-text: #6c757d;
-  --chip-unviewed-border: #dee2e6;
 
-  --chip-viewed-bg: #d4edda;
-  --chip-viewed-text: #155724;
-  --chip-viewed-border: #28a745;
 
   --input-bg: #2c3e50;
   --input-text: #ecf0f1;
@@ -107,17 +98,8 @@
   --media-info-bg: #242424;
   --media-container-bg: #000;
 
-  --chip-bg: #1e2f3f;
-  --chip-text: #5dade2;
-  --chip-border: #3498db;
 
-  --chip-unviewed-bg: #2d2d2d;
-  --chip-unviewed-text: #9a9a9a;
-  --chip-unviewed-border: #4a4a4a;
 
-  --chip-viewed-bg: #1e3a2b;
-  --chip-viewed-text: #27ae60;
-  --chip-viewed-border: #27ae60;
 
   --input-bg: #1c2833;
   --input-text: #ecf0f1;
@@ -180,6 +162,13 @@
 @keyframes spin {
   100% { transform: rotate(360deg); }
 }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+button, input, select, textarea {
+  font-family: inherit;
+}
+
 html, body {
 
   height: 100%;
@@ -249,11 +238,6 @@ html, body {
     font-size: 1.05rem !important;
   }
 }
-@media (max-width: 1190px) {
-  .timestamp {
-    font-weight: bold !important;
-  }
-}
 @media (min-width: 1190px) and (max-width: 1690px) {
   .event-card-header {
     flex-direction: column !important;
@@ -263,9 +247,6 @@ html, body {
   .camera-name, .timestamp {
     width: 100%;
     text-align: left;
-  }
-  .timestamp {
-    font-weight: bold !important;
   }
 }
 .event-card-header.vertical {
@@ -540,6 +521,11 @@ html, body {
     background: var(--media-viewer-bg);
   }
 }
+/* Only shown on small windows, by the rule below */
+.sidebar-scrim {
+  display: none;
+}
+
 @media (max-width: 1024px) {
   .sidebar {
     width: 38px;
@@ -549,11 +535,33 @@ html, body {
     padding: 0;
   }
   .sidebar.open {
-    width: 90vw !important;
-    min-width: 90vw !important;
-    max-width: 90vw !important;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(320px, 85vw) !important;
+    min-width: min(320px, 85vw) !important;
+    max-width: min(320px, 85vw) !important;
     font-size: 1.1rem;
     z-index: 1002;
+    box-shadow: 0 0 24px rgba(0, 0, 0, 0.35);
+  }
+  .sidebar.open .sidebar-toggle {
+    right: 8px;
+  }
+  /* Keeps the page where it was while the menu is out of the row */
+  .sidebar.open ~ .main-content {
+    margin-left: 38px;
+  }
+  .sidebar ~ .main-content {
+    transition: none;
+  }
+  .sidebar-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 1001;
   }
   .sidebar-header, .sidebar-footer {
     padding: 10px 8px;
@@ -1143,20 +1151,20 @@ html, body {
 }
 
 .event-card.seen {
-  opacity: 1;
-  background-color: var(--card-seen-bg);
-  border-color: var(--card-seen-border);
-  box-shadow: inset 6px 0 0 0 var(--card-seen-border), 0 2px 6px rgba(52, 152, 219, 0.18);
+  background-color: var(--bg-primary);
+  box-shadow: none;
 }
 
-.event-card.seen .camera-name {
-  color: var(--card-seen-text);
-  font-weight: 800;
+
+/* Line the time up with the camera name, past the dot */
+.event-card .timestamp {
+  padding-left: 16px;
+  box-sizing: border-box;
 }
 
-.event-card.seen .timestamp {
-  color: var(--card-seen-text);
-  font-weight: 600;
+.event-card.unwatched .timestamp {
+  color: var(--text-primary);
+  font-weight: 700;
 }
 
 .event-card-thumbnail {
@@ -1208,42 +1216,50 @@ html, body {
 .event-card-cameras {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 2px 0 6px 0;
+  gap: 4px 14px;
+  margin: 0 0 4px 0;
 }
 
+/* Camera names lead each card; the dot marks what has not been watched */
 .camera-chip {
-  background: var(--chip-bg);
-  color: var(--chip-text);
-  border: 1px solid var(--chip-border);
-  border-radius: 12px;
-  padding: 2px 8px;
-  font-size: clamp(0.58rem, 0.85vw, 0.9rem);
-  line-height: 1.6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: clamp(1.05rem, 1.2vw, 1.2rem);
+  font-weight: 500;
+  line-height: 1.4;
   white-space: nowrap;
-  transition: all 0.2s ease-in-out;
 }
 
-/* Camera chip view status styles */
+.camera-chip::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  flex: none;
+}
+
 .camera-chip--unviewed {
-  background: var(--chip-unviewed-bg);
-  color: var(--chip-unviewed-text);
-  border: 1px solid var(--chip-unviewed-border);
-  opacity: 0.6;
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.camera-chip--unviewed::before {
+  background: var(--accent-primary);
 }
 
 .camera-chip--partially-viewed {
-  background: linear-gradient(90deg, var(--chip-viewed-bg) 0%, var(--chip-viewed-bg) 50%, var(--chip-unviewed-bg) 50%, var(--chip-unviewed-bg) 100%);
-  color: var(--chip-viewed-text);
-  border: 1px solid var(--chip-viewed-border);
+  color: var(--text-primary);
+  font-weight: 700;
 }
 
-.camera-chip--fully-viewed {
-  background: var(--chip-viewed-bg);
-  color: var(--chip-viewed-text);
-  border: 1px solid var(--chip-viewed-border);
-  font-weight: 600;
+.camera-chip--partially-viewed::before {
+  border: 2px solid var(--accent-primary);
+  background: linear-gradient(90deg, var(--accent-primary) 50%, transparent 50%);
 }
+
 
 .camera-name {
   font-weight: bold;
@@ -1256,8 +1272,8 @@ html, body {
 }
 
 .timestamp {
-  font-size: clamp(0.6rem, 0.9vw, 0.95rem);
-  color: var(--text-tertiary);
+  font-size: clamp(0.85rem, 0.9vw, 0.95rem);
+  color: var(--text-secondary);
   min-width: 0;
   display: block;
   width: 100%;
@@ -1323,31 +1339,40 @@ html, body {
 }
 
 /* Dark Mode Toggle Button */
-.theme-toggle {
+.theme-choice {
+  display: flex;
+  border: 1px solid var(--sidebar-border);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.theme-choice button {
+  flex: 1;
   background: none;
   border: none;
   color: var(--sidebar-text);
   cursor: pointer;
-  font-size: 1.5rem;
-  padding: 8px;
-  border-radius: 50%;
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 0.2s ease;
-  margin-bottom: 10px;
+  font-size: 0.95rem;
+  padding: 9px 4px;
 }
 
-.theme-toggle:hover {
+.theme-choice button:hover {
   background-color: var(--sidebar-hover);
 }
 
-.theme-toggle:focus {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
+.theme-choice button.active {
+  background-color: var(--accent-primary);
+  color: #fff;
+  font-weight: 600;
 }
+
+.theme-choice button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+
+
 
 /* Filter Editing Components */
 .groups-header {
@@ -1746,12 +1771,13 @@ html, body {
   transform: scale(1.15);
 }
 
-.battery-ok {
-  filter: grayscale(0%) hue-rotate(80deg);
-}
 
 .battery-low {
-  filter: grayscale(0%) hue-rotate(0deg) brightness(1.2);
+  background: #fdecd8;
+  color: #8a4300;
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-weight: 700;
 }
 
 /* Temperature Modal */
@@ -1994,4 +2020,24 @@ html, body {
     height: auto;
     min-height: 280px;
   }
+}
+
+/* End of the event list, and loading failures */
+.timeline-end,
+.error-indicator {
+  padding: 16px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.retry-button {
+  min-height: 44px;
+  margin-left: 6px;
+  padding: 8px 18px;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent-primary);
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
 }

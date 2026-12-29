@@ -5,7 +5,7 @@ import TemperatureModal from './TemperatureModal';
 import BatteryModal from './BatteryModal';
 import { getLatestTemperatures, getLatestBatteryStatus } from '../api';
 
-function Sidebar({ user, cameras, filters, filterOrder, onSelectScope, onSignOut, isOpen, onToggle, currentScope, userToken, isDarkMode, onToggleDarkMode, onSaveFilters }) {
+function Sidebar({ user, cameras, filters, filterOrder, onSelectScope, onSignOut, isOpen, onToggle, currentScope, userToken, theme, onSelectTheme, onSaveFilters }) {
     const [localUser, setLocalUser] = useState(null);
     const [searchDate, setSearchDate] = useState('');
     const [searchTime, setSearchTime] = useState('');
@@ -391,8 +391,9 @@ function Sidebar({ user, cameras, filters, filterOrder, onSelectScope, onSignOut
                                                 setSelectedBatteryCamera(camera);
                                             }}
                                             title={`Battery: ${batteries[camera].battery_voltage}V - Click to view history`}
+                                            aria-label={batteries[camera].battery === 'ok' ? 'Battery OK' : 'Battery low'}
                                         >
-                                            🔋
+                                            {batteries[camera].battery === 'ok' ? '🔋' : 'Low'}
                                         </span>
                                     )}
                                     <button
@@ -437,14 +438,18 @@ function Sidebar({ user, cameras, filters, filterOrder, onSelectScope, onSignOut
             </nav>
 
             <div className="sidebar-footer">
-                <button
-                    onClick={onToggleDarkMode}
-                    className="theme-toggle"
-                    aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-                    title={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-                >
-                    {isDarkMode ? '☀️' : '🌙'}
-                </button>
+                <div className="theme-choice" role="group" aria-label="Theme">
+                    {[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([value, label]) => (
+                        <button
+                            key={value}
+                            className={theme === value ? 'active' : ''}
+                            aria-pressed={theme === value}
+                            onClick={() => onSelectTheme(value)}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
                 <button onClick={onSignOut} className="signout-button">
                     Sign Out
                 </button>

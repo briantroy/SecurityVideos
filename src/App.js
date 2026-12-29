@@ -33,22 +33,22 @@ const OfflineVideoPopup = ({ isVisible, onClose }) => {
 
 const GOOGLE_CLIENT_ID = "522648161569-735fsdpk8vf40tl854ktv0kg9629hn8d.apps.googleusercontent.com";
 const GOOGLE_DOMAIN_ALLOWED = "brianandkelly.ws";
+// Up to this width the menu opens over the page (keep in step with App.css)
+const MENU_OVERLAY_MAX_WIDTH = 1024;
+// 'light' or 'dark' when picked by hand; absent means follow the system
+const THEME_KEY = 'theme-choice';
+
+const systemPrefersDark = () =>
+    Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
 
 function App() {
     // Auto-refresh views list (cameras/groups) every 12 hours
     const viewsRefreshTimer = useRef();
 
-    // Dark mode state with OS preference detection
-    const [isDarkMode, setIsDarkMode] = useState(() => {
-        // Check localStorage first
-        const savedTheme = localStorage.getItem('theme-preference');
-        if (savedTheme) {
-            return savedTheme === 'dark';
-        }
-        // Fall back to OS preference
-        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    });
+    const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) || 'auto');
+    const [systemDark, setSystemDark] = useState(systemPrefersDark);
+    const isDarkMode = theme === 'auto' ? systemDark : theme === 'dark';
 
     // JWT token is not stored in JS, but we track login state
     const [userToken, setUserToken] = useState(null); // Used only for UI state, not for API calls
@@ -61,11 +61,12 @@ function App() {
     const [filters, setFilters] = useState({});  // Full filter objects
     const [filterOrder, setFilterOrder] = useState([]);  // Ordered filter names
     // Load last scope from localStorage if available
+    // Always open on live events, so a saved date search is not restored
     const [currentScope, setCurrentScope] = useState(() => {
-        return localStorage.getItem('lastScope') || 'latest';
+        const saved = localStorage.getItem('lastScope') || 'latest';
+        return saved.startsWith('search:') ? localStorage.getItem('lastNonSearchScope') || 'latest' : saved;
     });
-    const [isSidebarOpen, setSidebarOpen] = useState(true);
-    const mainContentRef = useRef(null);
+    const [isSidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > MENU_OVERLAY_MAX_WIDTH);
     // Lift selectedMedia state to App.js
     const [selectedMedia, setSelectedMedia] = useState(null);
     // Offline video popup state
@@ -86,31 +87,18 @@ function App() {
             metaThemeColor.setAttribute('content', isDarkMode ? '#1c2833' : '#2c3e50');
         }
 
-        // Save preference to localStorage
-        localStorage.setItem('theme-preference', isDarkMode ? 'dark' : 'light');
+        // Older versions saved a theme on every visit, which is not a real choice
+        localStorage.removeItem('theme-preference');
     }, [isDarkMode]);
 
-    // Dark mode: Listen to OS theme preference changes
+    // Dark mode: follow the system theme as it changes
     useEffect(() => {
+        if (!window.matchMedia) return undefined;
         const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-        const handleChange = (e) => {
-            // Only update if user hasn't manually set a preference
-            const savedTheme = localStorage.getItem('theme-preference');
-            if (!savedTheme) {
-                setIsDarkMode(e.matches);
-            }
-        };
+        const handleChange = (e) => setSystemDark(e.matches);
 
         mediaQuery.addEventListener('change', handleChange);
         return () => mediaQuery.removeEventListener('change', handleChange);
-    }, []);
-
-    // Auto-close sidebar on iPhone screen sizes
-    useEffect(() => {
-        const isIPhone = /iPhone/.test(navigator.userAgent) && window.innerWidth <= 600;
-        if (isIPhone) {
-            setSidebarOpen(false);
-        }
     }, []);
 
     // Check for JWT cookie on app load
@@ -239,8 +227,21 @@ function App() {
         setSidebarOpen(!isSidebarOpen);
     };
 
-    const toggleDarkMode = () => {
-        setIsDarkMode(!isDarkMode);
+    const selectTheme = (choice) => {
+        setTheme(choice);
+        if (choice === 'auto') {
+            localStorage.removeItem(THEME_KEY);
+        } else {
+            localStorage.setItem(THEME_KEY, choice);
+        }
+    };
+
+    const selectScope = (scope) => {
+        setCurrentScope(scope);
+        // Where the menu lies over the page, get it out of the way
+        if (window.innerWidth <= MENU_OVERLAY_MAX_WIDTH) {
+            setSidebarOpen(false);
+        }
     };
 
     // Handler to save filters and/or cameras after any modification (create/update/delete/reorder)
@@ -307,17 +308,18 @@ function App() {
                     cameras={cameras}
                     filters={filters}
                     filterOrder={filterOrder}
-                    onSelectScope={setCurrentScope}
+                    onSelectScope={selectScope}
                     onSignOut={handleSignOut}
                     isOpen={isSidebarOpen}
                     onToggle={toggleSidebar}
                     currentScope={currentScope}
                     userToken={userToken}
-                    isDarkMode={isDarkMode}
-                    onToggleDarkMode={toggleDarkMode}
+                    theme={theme}
+                    onSelectTheme={selectTheme}
                     onSaveFilters={handleSaveFilters}
                 />
-                <main ref={mainContentRef} className={`main-content ${isSidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
+                {isSidebarOpen && <div className="sidebar-scrim" onClick={toggleSidebar} />}
+                <main className={`main-content ${isSidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
                     <header className="main-header">
                         <h1>
                             {currentScope.startsWith('search:') ? (() => {
@@ -335,7 +337,6 @@ function App() {
                         <div className="timeline-panel">
                             <Timeline 
                                 scope={currentScope} 
-                                scrollableContainer={mainContentRef}
                                 selectedMedia={selectedMedia}
                                 setSelectedMedia={setSelectedMedia}
                                 user={user}

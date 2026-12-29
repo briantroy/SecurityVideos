@@ -4,6 +4,7 @@ import { getTemperatureHistory } from '../api';
 
 function TemperatureModal({ cameraName, currentTemp, onClose }) {
     const [hours, setHours] = useState(24);
+    const [attempt, setAttempt] = useState(0); // bumped by Retry
     const [historyData, setHistoryData] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -31,7 +32,7 @@ function TemperatureModal({ cameraName, currentTemp, onClose }) {
         };
 
         fetchHistory();
-    }, [cameraName, hours]);
+    }, [cameraName, hours, attempt]);
 
     // Format data for Recharts
     const formattedData = historyData.map(reading => ({
@@ -140,7 +141,7 @@ function TemperatureModal({ cameraName, currentTemp, onClose }) {
                                 <p className="temperature-error-message">{error}</p>
                                 <button
                                     className="temperature-retry-btn"
-                                    onClick={() => setHours(hours)} // Force re-fetch
+                                    onClick={() => setAttempt(n => n + 1)} // Force re-fetch
                                 >
                                     Retry
                                 </button>
