@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import EventCard from './EventCard';
 import { getEvents, markVideoAsViewed as apiMarkVideoAsViewed, markEventAsViewed as apiMarkEventAsViewed } from '../api';
 import { isSearch, searchTime } from '../scopes';
@@ -38,6 +38,10 @@ const groupEvents = (events) => {
 const LOAD_AHEAD_PX = 600;
 // Coming back after longer than this reloads the view; sooner just adds new videos
 const RELOAD_AFTER_AWAY_MS = 5 * 60 * 1000;
+// Scrolled no further than this, new events are simply shown at the top
+const AT_TOP_PX = 8;
+// Stored instead of a message when the session has ended, which App reports
+const SIGNED_OUT = 'signed-out';
 
 // navRef receives { refresh, newer, older, markVideo } for the header and the
 // player; onStatus reports what those controls should show
@@ -73,6 +77,9 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
     // Events that were unwatched while that filter was on. Watching one does not
     // remove it from under the viewer.
     const keptRef = useRef(new Set());
+    // Events added above the part of the list being read
+    const [newCount, setNewCount] = useState(0);
+    const anchorRef = useRef(null); // the row to hold still while they are added
     // Each (re)load of a view gets a number, so late answers for an old view are ignored
     const viewRef = useRef(0);
     const loadingRef = useRef(null); // number of the view with a request in flight
@@ -98,6 +105,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         setZeroEntryCount(0);
         groupKeySetRef.current = new Set();
         keptRef.current = new Set();
+        setNewCount(0);
         loadEvents(false, new Date(), 0);
     };
 
@@ -258,7 +266,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
             .catch(err => {
                 if (viewRef.current !== view) return;
                 console.error("Failed to fetch events:", err);
-                setError("Couldn’t load events.");
+                setError(err.sessionEnded ? SIGNED_OUT : "Couldn’t load events.");
             })
             .finally(() => {
                 if (viewRef.current !== view) return;
@@ -318,6 +326,46 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         // Add a unique timestamp to force re-render when clicking the same event
         newSelectedMedia._clickTime = Date.now();
         setSelectedMedia(newSelectedMedia);
+    };
+
+    const scrollPanel = () => listRef.current?.closest('.timeline-panel');
+
+    // Before events are added at the top: if the viewer is further down, note
+    // where a row on screen is, so that it can be put back there
+    const holdPlace = (added) => {
+        const panel = scrollPanel();
+        if (!panel || panel.scrollTop <= AT_TOP_PX) return;
+        const top = panel.getBoundingClientRect().top;
+        const row = [...listRef.current.querySelectorAll('.event-card')]
+            .find(card => card.getBoundingClientRect().bottom > top);
+        if (row) anchorRef.current = { row, top: row.getBoundingClientRect().top };
+        setNewCount(count => count + added);
+    };
+
+    useLayoutEffect(() => {
+        const anchor = anchorRef.current;
+        if (!anchor) return;
+        anchorRef.current = null;
+        const panel = scrollPanel();
+        if (panel && anchor.row.isConnected) panel.scrollTop += anchor.row.getBoundingClientRect().top - anchor.top;
+    }, [groupedEvents]);
+
+    // Scrolling up to them does the same as pressing the button
+    useEffect(() => {
+        const panel = scrollPanel();
+        if (!newCount || !panel) return undefined;
+        const onScroll = () => {
+            if (panel.scrollTop <= AT_TOP_PX) setNewCount(0);
+        };
+        panel.addEventListener('scroll', onScroll, { passive: true });
+        return () => panel.removeEventListener('scroll', onScroll);
+    }, [newCount]);
+
+    const showNewEvents = () => {
+        setNewCount(0);
+        const panel = scrollPanel();
+        if (panel.scrollTo) panel.scrollTo({ top: 0, behavior: 'smooth' });
+        else panel.scrollTop = 0;
     };
 
     // Pull-to-refresh handler
@@ -408,6 +456,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
                         uniqueIncoming.push(g);
                     }
                     if (uniqueIncoming.length > 0) {
+                        holdPlace(uniqueIncoming.length);
                         setGroupedEvents(prev => [...uniqueIncoming, ...prev]);
                     }
                 }
@@ -504,6 +553,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
     const shownList = onlyUnwatched ? renderList.filter(item => keptRef.current.has(item.key)) : renderList;
     const showOnlyUnwatched = (only) => {
         keptRef.current = new Set();
+        setNewCount(0);
         setOnlyUnwatched(only);
     };
 
@@ -559,6 +609,11 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
                 <button type="button" aria-pressed={!onlyUnwatched} onClick={() => showOnlyUnwatched(false)}>All</button>
                 <button type="button" aria-pressed={onlyUnwatched} onClick={() => showOnlyUnwatched(true)}>Not watched</button>
             </div>
+            <div className="new-events" aria-live="polite">
+                {newCount > 0 && (
+                    <button type="button" onClick={showNewEvents}>↑ {newCount} new {newCount === 1 ? 'event' : 'events'}</button>
+                )}
+            </div>
             {shownList.map((item) => {
                 const { key, group } = item;
                 const day = dayLabel(group[0].event_ts);
@@ -584,7 +639,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
                     <span className="visually-hidden">Loading events</span>
                 </div>
             )}
-            {error && (
+            {error && error !== SIGNED_OUT && (
                 <div className="error-indicator" role="alert">
                     {error}{' '}
                     <button type="button" className="retry-button" onClick={() => loadEvents(Boolean(lastKey), new Date())}>

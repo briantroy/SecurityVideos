@@ -7,6 +7,7 @@ jest.mock('../api', () => ({
   getCameraList: jest.fn(),
   getLatestTemperatures: jest.fn(),
   getLatestBatteryStatus: jest.fn(),
+  onSessionEnded: jest.fn(),
   API_HOST: 'https://api.security-videos.brianandkelly.ws/v4'
 }));
 
@@ -145,5 +146,24 @@ describe('App', () => {
     await waitFor(() => {
       expect(screen.getByText('Please sign in to continue.')).toBeInTheDocument();
     });
+  });
+
+  test('shows one message when the session ends, leading to sign-in', async () => {
+    const { onSessionEnded } = require('../api');
+    onSessionEnded.mockReturnValue(() => {});
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ name: 'Test User', email: 'test@brianandkelly.ws', picture: 'https://example.com/pic.jpg' })
+    });
+    getCameraList.mockResolvedValueOnce({ cameras: ['Front Door'], filters: {} });
+
+    render(<App />);
+    await waitFor(() => expect(screen.getByTestId('timeline')).toBeInTheDocument());
+
+    React.act(() => onSessionEnded.mock.calls[0][0]());
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Your session ended.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(screen.getByText('Please sign in to continue.')).toBeInTheDocument();
   });
 });

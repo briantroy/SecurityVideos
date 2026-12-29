@@ -271,6 +271,36 @@ select:focus-visible {
   object-fit: contain;
 }
 
+.clip-unavailable {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: center;
+  color: #fff;
+}
+
+.clip-unavailable p {
+  margin: 0;
+  max-width: 34ch;
+}
+
+.clip-unavailable button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid #64748b;
+  border-radius: 10px;
+  background: none;
+  color: #fff;
+  font-weight: 700;
+}
+
 .media-info {
   display: flex;
   align-items: center;
@@ -388,6 +418,30 @@ select:focus-visible {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none; /* Timeline holds the place itself, in every browser */
+}
+
+/* Floats over the list without taking room in it */
+.new-events {
+  position: sticky;
+  top: 36px;
+  z-index: 2;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.new-events button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--acc);
+  color: var(--onacc);
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
 
 /* A slim pair of tabs, so it costs the list as little height as it can */
@@ -1693,96 +1747,6 @@ select:focus-visible {
   }
 }
 
-/* Offline Video Popup Styles */
-.popup-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: var(--popup-overlay);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
-}
-
-.popup-content {
-  background: var(--popup-bg);
-  border-radius: 8px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-  max-width: 450px;
-  width: 90%;
-  max-height: 90vh;
-  overflow-y: auto;
-}
-
-.popup-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 20px 20px 0 20px;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.popup-header h3 {
-  margin: 0;
-  color: var(--danger);
-  font-size: 1.2rem;
-}
-
-.popup-close {
-  background: none;
-  border: none;
-  font-size: 1.5rem;
-  cursor: pointer;
-  color: var(--text-tertiary);
-  padding: 0;
-  width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.popup-close:hover {
-  color: var(--text-primary);
-}
-
-.popup-body {
-  padding: 20px;
-  line-height: 1.5;
-}
-
-.popup-body p {
-  margin: 0 0 15px 0;
-  color: var(--text-primary);
-}
-
-.popup-body p:last-child {
-  margin-bottom: 0;
-}
-
-.popup-footer {
-  padding: 0 20px 20px 20px;
-  text-align: right;
-}
-
-.popup-button {
-  background-color: var(--accent-primary);
-  color: white;
-  border: none;
-  border-radius: 4px;
-  padding: 10px 20px;
-  cursor: pointer;
-  font-size: 1rem;
-  transition: background-color 0.2s ease;
-}
-
-.popup-button:hover {
-  background-color: var(--accent-primary-hover);
-}
-
 /* Login Container */
 .login-container {
   display: flex;
@@ -1907,4 +1871,33 @@ select:focus-visible {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+/* ---------- Session ended: over everything, including sheets ---------- */
+.session-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--popup-overlay);
+}
+
+.session-card {
+  width: 100%;
+  max-width: 320px;
+  box-sizing: border-box;
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--surf);
+  color: var(--ink);
+  text-align: center;
+}
+
+.session-card p {
+  margin: 0 0 16px;
+  font-size: 17px;
+  font-weight: 700;
 }
