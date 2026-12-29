@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { UpIcon, DownIcon } from './Icons';
 
 const VOLUME_KEY = 'mediaViewerVolume';
 const MUTE_KEY = 'mediaViewerMuted';
 
-const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
+const MediaViewer = ({ event: eventGroup, onOfflineVideoError, onNewer, onOlder }) => {
     const [currentIndex, setCurrentIndex] = useState(0);
     const videoRef = useRef(null);
     // Local state for UI sync
@@ -160,29 +161,10 @@ const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
     if (!currentEvent) return null;
     const eventDate = currentEvent.event_ts ? new Date(currentEvent.event_ts) : null;
 
-    const handleNext = () => {
-        setCurrentIndex((prevIndex) => (prevIndex + 1) % eventGroup.length);
-    };
-
-    const handlePrev = () => {
-        setCurrentIndex((prevIndex) => (prevIndex - 1 + eventGroup.length) % eventGroup.length);
-    };
+    const clipCount = eventGroup.length;
 
     return (
         <div className="media-viewer">
-            <div className="media-info">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1em' }}>
-                    <span style={{ fontWeight: 'bold' }}>{currentEvent.camera_name || ''}</span>
-                    <span>{eventDate ? eventDate.toLocaleString() : ''}</span>
-                </div>
-                {eventGroup.length > 1 && (
-                    <div className="media-navigation">
-                        <button onClick={handlePrev}>Previous</button>
-                        <span>{currentIndex + 1} of {eventGroup.length}</span>
-                        <button onClick={handleNext}>Next</button>
-                    </div>
-                )}
-            </div>
             <div className="media-container">
                 {currentEvent.video_name ? (
                     <video
@@ -195,6 +177,7 @@ const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
                         className="video-embed"
                         playsInline
                         webkit-playsinline="true"
+                        onPlay={() => eventGroup.onPlay?.(currentEvent)}
                         onVolumeChange={handleVolumeChange}
                         onError={handleVideoError}
                         onEnded={handleVideoEnded}
@@ -208,6 +191,36 @@ const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
                         onError={handleImageError}
                     />
                 )}
+            </div>
+            <div className="media-info">
+                <div className="media-title">
+                    <span className="media-camera">{currentEvent.camera_name || ''}</span>
+                    <span className="media-time">{eventDate ? eventDate.toLocaleString() : ''}</span>
+                </div>
+                {clipCount > 1 && (
+                    <div className="media-clips" role="group" aria-label="Clips in this event">
+                        {eventGroup.map((clip, index) => (
+                            <button
+                                key={clip.object_key}
+                                type="button"
+                                aria-pressed={index === currentIndex}
+                                aria-label={`Clip ${index + 1} of ${clipCount}: ${clip.camera_name || 'camera'}`}
+                                title={clip.camera_name}
+                                onClick={() => setCurrentIndex(index)}
+                            >
+                                {clip.thumbnail_uri ? <img src={clip.thumbnail_uri} alt="" /> : index + 1}
+                            </button>
+                        ))}
+                    </div>
+                )}
+                <div className="media-step">
+                    <button type="button" className="step-button" aria-label="Newer event" disabled={!onNewer} onClick={onNewer}>
+                        <UpIcon size={20} /><span className="step-label">Newer</span>
+                    </button>
+                    <button type="button" className="step-button" aria-label="Older event" disabled={!onOlder} onClick={onOlder}>
+                        <DownIcon size={20} /><span className="step-label">Older</span>
+                    </button>
+                </div>
             </div>
         </div>
     );

@@ -4,6 +4,14 @@ import { GoogleOAuthProvider, GoogleLogin, googleLogout } from '@react-oauth/goo
 import Sidebar from './components/Sidebar';
 import Timeline from './components/Timeline';
 import MediaViewer from './components/MediaViewer';
+import Navigation from './components/Navigation';
+import ViewHeader from './components/ViewHeader';
+import Sheet from './components/Sheet';
+import GoToTime from './components/GoToTime';
+import AccountSheet from './components/AccountSheet';
+import SensorModal from './components/SensorModal';
+import useSensors, { isBatteryLow } from './hooks/useSensors';
+import { baseScope } from './scopes';
 import { getCameraList, saveCameraConfig } from './api';
 import { API_HOST } from './api';
 import './App.css';
@@ -33,8 +41,6 @@ const OfflineVideoPopup = ({ isVisible, onClose }) => {
 
 const GOOGLE_CLIENT_ID = "522648161569-735fsdpk8vf40tl854ktv0kg9629hn8d.apps.googleusercontent.com";
 const GOOGLE_DOMAIN_ALLOWED = "brianandkelly.ws";
-// Up to this width the menu opens over the page (keep in step with App.css)
-const MENU_OVERLAY_MAX_WIDTH = 1024;
 // 'light' or 'dark' when picked by hand; absent means follow the system
 const THEME_KEY = 'theme-choice';
 
@@ -66,7 +72,13 @@ function App() {
         const saved = localStorage.getItem('lastScope') || 'latest';
         return saved.startsWith('search:') ? localStorage.getItem('lastNonSearchScope') || 'latest' : saved;
     });
-    const [isSidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > MENU_OVERLAY_MAX_WIDTH);
+    // What is open over the page: null, 'cameras', 'goto' or 'account'
+    const [panel, setPanel] = useState(null);
+    const [sensorCamera, setSensorCamera] = useState(null);
+    // Filled in by the event list, for the header and player controls
+    const listNav = useRef({});
+    const [listStatus, setListStatus] = useState({});
+    const { temperatures, batteries } = useSensors(userToken === 'jwt-set');
     // Lift selectedMedia state to App.js
     const [selectedMedia, setSelectedMedia] = useState(null);
     // Offline video popup state
@@ -84,7 +96,7 @@ function App() {
         // Update PWA theme-color meta tag
         const metaThemeColor = document.querySelector('meta[name="theme-color"]');
         if (metaThemeColor) {
-            metaThemeColor.setAttribute('content', isDarkMode ? '#1c2833' : '#2c3e50');
+            metaThemeColor.setAttribute('content', isDarkMode ? '#17202a' : '#233140');
         }
 
         // Older versions saved a theme on every visit, which is not a real choice
@@ -185,6 +197,8 @@ function App() {
         setCameras([]);
         setFilters({});
         setFilterOrder([]);
+        setPanel(null);
+        setSelectedMedia(null);
     }, []);
 
     // Fetch camera and group lists after successful login and every 12 hours
@@ -223,10 +237,6 @@ function App() {
         localStorage.setItem('lastScope', currentScope);
     }, [currentScope]);
 
-    const toggleSidebar = () => {
-        setSidebarOpen(!isSidebarOpen);
-    };
-
     const selectTheme = (choice) => {
         setTheme(choice);
         if (choice === 'auto') {
@@ -238,11 +248,10 @@ function App() {
 
     const selectScope = (scope) => {
         setCurrentScope(scope);
-        // Where the menu lies over the page, get it out of the way
-        if (window.innerWidth <= MENU_OVERLAY_MAX_WIDTH) {
-            setSidebarOpen(false);
-        }
+        setPanel(null);
     };
+    const closePanel = useCallback(() => setPanel(null), []);
+    const backToLive = () => selectScope(baseScope(currentScope));
 
     // Handler to save filters and/or cameras after any modification (create/update/delete/reorder)
     const handleSaveFilters = useCallback(async (updatedFilters, updatedCameras = null) => {
@@ -300,57 +309,99 @@ function App() {
         );
     }
 
+    // A single camera shows its readings above its events
+    const viewedCamera = baseScope(currentScope);
+    const temperature = temperatures[viewedCamera];
+    const battery = batteries[viewedCamera];
+
     return (
         <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-            <div className="app-container">
+            <div className="shell">
                 <Sidebar
                     user={user}
                     cameras={cameras}
                     filters={filters}
                     filterOrder={filterOrder}
-                    onSelectScope={selectScope}
-                    onSignOut={handleSignOut}
-                    isOpen={isSidebarOpen}
-                    onToggle={toggleSidebar}
                     currentScope={currentScope}
-                    userToken={userToken}
-                    theme={theme}
-                    onSelectTheme={selectTheme}
+                    onSelectScope={selectScope}
+                    onResetScope={() => setCurrentScope('latest')}
                     onSaveFilters={handleSaveFilters}
+                    temperatures={temperatures}
+                    batteries={batteries}
+                    onOpenSensors={setSensorCamera}
+                    onOpenAccount={() => setPanel('account')}
+                    isOpen={panel === 'cameras'}
+                    onClose={closePanel}
                 />
-                {isSidebarOpen && <div className="sidebar-scrim" onClick={toggleSidebar} />}
-                <main className={`main-content ${isSidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
-                    <header className="main-header">
-                        <h1>
-                            {currentScope.startsWith('search:') ? (() => {
-                                const searchDate = new Date(parseInt(currentScope.replace('search:', '')));
-                                const lastScope = localStorage.getItem('lastNonSearchScope') || 'latest';
-                                const scopeLabel = lastScope.startsWith('filter:') ? `Group: ${lastScope.substring(7)}` :
-                                                  lastScope === 'latest' ? 'Latest Events' : `Camera: ${lastScope}`;
-                                return `${scopeLabel} - Search: ${searchDate.toLocaleString()}`;
-                            })() :
-                             currentScope.startsWith('filter:') ? `Group: ${currentScope.substring(7)}` :
-                             currentScope === 'latest' ? 'Latest Events' : `Camera: ${currentScope}`}
-                        </h1>
-                    </header>
-                    <div className="responsive-panels">
-                        <div className="timeline-panel">
-                            <Timeline 
-                                scope={currentScope} 
-                                selectedMedia={selectedMedia}
-                                setSelectedMedia={setSelectedMedia}
-                                user={user}
-                            />
-                        </div>
-                        <div className="media-viewer-panel">
-                            <MediaViewer
-                                event={selectedMedia}
-                                onOfflineVideoError={() => setShowOfflineVideoPopup(true)}
-                            />
-                        </div>
-                    </div>
+                {panel === 'cameras' && <div className="views-backdrop" onClick={closePanel} />}
+                <Navigation
+                    active={panel || 'events'}
+                    onSelect={(id) => setPanel(id === 'events' ? null : id)}
+                    user={user}
+                />
+                <ViewHeader
+                    scope={currentScope}
+                    updatedAt={listStatus.updatedAt}
+                    refreshing={listStatus.refreshing}
+                    onRefresh={() => listNav.current.refresh?.()}
+                    onOpenViews={() => setPanel('cameras')}
+                    onGoToTime={() => setPanel('goto')}
+                    onOpenAccount={() => setPanel('account')}
+                    user={user}
+                />
+                <main className="media-viewer-panel">
+                    <MediaViewer
+                        event={selectedMedia}
+                        onOfflineVideoError={() => setShowOfflineVideoPopup(true)}
+                        onNewer={listStatus.hasNewer ? () => listNav.current.newer() : undefined}
+                        onOlder={listStatus.hasOlder ? () => listNav.current.older() : undefined}
+                    />
                 </main>
+                <section className="timeline-panel" aria-label="Events">
+                    {(temperature || battery) && (
+                        <button
+                            type="button"
+                            className={`sensor-banner${isBatteryLow(battery) ? ' low' : ''}`}
+                            onClick={() => setSensorCamera(viewedCamera)}
+                        >
+                            <span>
+                                {[
+                                    temperature && `${temperature.temperature}°${temperature.unit}`,
+                                    battery && (isBatteryLow(battery) ? 'Battery low' : 'Battery OK'),
+                                ].filter(Boolean).join(' · ')}
+                            </span>
+                            <span>History ›</span>
+                        </button>
+                    )}
+                    <Timeline
+                        scope={currentScope}
+                        selectedMedia={selectedMedia}
+                        setSelectedMedia={setSelectedMedia}
+                        user={user}
+                        navRef={listNav}
+                        onStatus={setListStatus}
+                        onBackToLive={backToLive}
+                    />
+                </section>
             </div>
+            {panel === 'goto' && (
+                <Sheet title="Go to a time" onClose={closePanel}>
+                    <GoToTime scope={currentScope} onSearch={selectScope} onBackToLive={backToLive} />
+                </Sheet>
+            )}
+            {panel === 'account' && (
+                <Sheet title="Account" onClose={closePanel}>
+                    <AccountSheet user={user} theme={theme} onSelectTheme={selectTheme} onSignOut={handleSignOut} />
+                </Sheet>
+            )}
+            {sensorCamera && (
+                <SensorModal
+                    camera={sensorCamera}
+                    temperature={temperatures[sensorCamera]}
+                    battery={batteries[sensorCamera]}
+                    onClose={() => setSensorCamera(null)}
+                />
+            )}
             <OfflineVideoPopup
                 isVisible={showOfflineVideoPopup}
                 onClose={() => setShowOfflineVideoPopup(false)}

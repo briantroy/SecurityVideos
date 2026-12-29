@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import EventCard from './EventCard';
-import MediaViewer from './MediaViewer';
 import { getEvents, markVideoAsViewed as apiMarkVideoAsViewed, markEventAsViewed as apiMarkEventAsViewed } from '../api';
+import { isSearch, searchTime } from '../scopes';
 
 const groupEvents = (events) => {
     if (events.length === 0) {
@@ -38,7 +38,20 @@ const LOAD_AHEAD_PX = 600;
 // Coming back after longer than this reloads the view; sooner just adds new videos
 const RELOAD_AFTER_AWAY_MS = 5 * 60 * 1000;
 
-const Timeline = ({ scope, selectedMedia, setSelectedMedia, user }) => {
+const dayLabel = (timestamp) => {
+    const date = new Date(timestamp);
+    const today = new Date();
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    if (date.toDateString() === today.toDateString()) return 'Today';
+    if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    const options = { weekday: 'short', month: 'short', day: 'numeric' };
+    if (date.getFullYear() !== today.getFullYear()) options.year = 'numeric';
+    return date.toLocaleDateString(undefined, options);
+};
+
+// navRef receives { refresh, newer, older } for the header and the player;
+// onStatus reports what those controls should show
+const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStatus, onBackToLive }) => {
     const [events, setEvents] = useState([]);
     const [groupedEvents, setGroupedEvents] = useState([]);
     const [seenGroups, setSeenGroups] = useState(() => {
@@ -61,8 +74,11 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user }) => {
     // Store the first event_ts for each scope for later use
     const [firstEventTsByScope, setFirstEventTsByScope] = useState({});
     const [refreshing, setRefreshing] = useState(false);
+    const [updatedAt, setUpdatedAt] = useState(null);
     const autoRefreshTimer = useRef(null);
-    const pulldownButtonRef = useRef(null);
+    const listRef = useRef(null);
+    const scrollToSelected = useRef(false);
+    const markPlayedRef = useRef(null);
     // Each (re)load of a view gets a number, so late answers for an old view are ignored
     const viewRef = useRef(0);
     const loadingRef = useRef(null); // number of the view with a request in flight
@@ -82,6 +98,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user }) => {
         setLastKey(null);
         setReachedEnd(false);
         setRefreshing(false);
+        setUpdatedAt(null);
         setVideoDate(new Date());
         videoDateRef.current = new Date();
         setZeroEntryCount(0);
@@ -181,6 +198,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user }) => {
                     setRenderTrigger(prev => prev + 1);
                 }
 
+                if (!loadMore) setUpdatedAt(Date.now());
                 const count = data.Items.length;
                 // Update paging key from response in ALL cases
                 let lek = data.LastEvaluatedKey || null;
@@ -202,6 +220,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user }) => {
                 // 3. LEK already handled; no manual date paging needed
 
                 // 4. Always append new events
+                const firstOnScreen = !loadMore || groupKeySetRef.current.size === 0;
                 setEvents(prevEvents => loadMore ? [...prevEvents, ...data.Items] : data.Items);
                 const incomingGroupsRaw = (actualScope === 'latest')
                     ? data.Items.map(event => [event])
@@ -230,11 +249,14 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user }) => {
                     setGroupedEvents(incomingGroups);
                 }
                 // On first load, save the event_ts of the first event for this scope
-                if (!loadMore && data.Items.length > 0) {
+                if (firstOnScreen) {
                     setFirstEventTsByScope(prev => ({ ...prev, [scope]: data.Items[0].event_ts }));
                 }
-                if (!loadMore && data.Items.length > 0) {
-                    setSelectedMedia(incomingGroups[0]);
+                if (firstOnScreen && incomingGroups.length > 0) {
+                    // Shown but not watched until the viewer plays it
+                    const preselected = [...incomingGroups[0]];
+                    preselected.onPlay = (clip) => markPlayedRef.current(incomingGroups[0], clip);
+                    setSelectedMedia(preselected);
                 }
             })
             .catch(err => {
@@ -268,25 +290,35 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user }) => {
         });
     }, [user]); // Add user dependency
 
-    const handleSelectMedia = (eventGroup) => {
+    const markEventSeen = (eventGroup) => {
         const key = makeGroupKey(eventGroup);
-        if (!seenGroups.includes(key)) {
-            const newSeenGroups = [...seenGroups, key];
-            setSeenGroups(newSeenGroups);
-            localStorage.setItem('viewedEvents', JSON.stringify(newSeenGroups));
+        setSeenGroups(previous => {
+            if (previous.includes(key)) return previous;
+            const next = [...previous, key];
+            localStorage.setItem('viewedEvents', JSON.stringify(next));
 
-            // Call API to mark event as viewed
-            // Get the timestamp of the first event in the group
+            // Call API to mark event as viewed, using the time of its first video
             if (user && user.email && eventGroup.length > 0) {
-                const firstEvent = eventGroup[0];
-                const timestamp = new Date(firstEvent.event_ts).toISOString();
-                apiMarkEventAsViewed(user.email, key, timestamp);
+                apiMarkEventAsViewed(user.email, key, new Date(eventGroup[0].event_ts).toISOString());
             }
-        }
+            return next;
+        });
+    };
+
+    const markPlayed = (eventGroup, clip) => {
+        markVideoAsViewed(clip.object_key, new Date(clip.event_ts).toISOString());
+        markEventSeen(eventGroup);
+    };
+    // Through a ref: the preselected event is set up before the user has loaded
+    markPlayedRef.current = markPlayed;
+
+    const handleSelectMedia = (eventGroup) => {
+        markEventSeen(eventGroup);
         // Always create a new array to trigger re-render even if same event is clicked
         const newSelectedMedia = [...eventGroup];
         newSelectedMedia.autoplay = true;
         newSelectedMedia.markVideoAsViewed = markVideoAsViewed;
+        newSelectedMedia.onPlay = (clip) => markPlayedRef.current(eventGroup, clip);
         // Add a unique timestamp to force re-render when clicking the same event
         newSelectedMedia._clickTime = Date.now();
         setSelectedMedia(newSelectedMedia);
@@ -295,7 +327,11 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user }) => {
     // Pull-to-refresh handler
     const handlePullDown = () => {
         const newerThanTs = firstEventTsByScope[scope];
-        if (!newerThanTs) return; // nothing to fetch
+        if (!newerThanTs) {
+            // Only reload when there is nothing on screen to lose
+            if (!groupKeySetRef.current.size) resetAndLoad();
+            return;
+        }
         const view = viewRef.current;
         setRefreshing(true);
 
@@ -313,15 +349,6 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user }) => {
         const dateToUse = searchDate || new Date();
         const formattedDate = dateToUse.toLocaleDateString('en-CA');
 
-        // Animate button as if clicked
-        if (pulldownButtonRef.current) {
-            pulldownButtonRef.current.classList.add('auto-refreshing');
-            setTimeout(() => {
-                if (pulldownButtonRef.current) {
-                    pulldownButtonRef.current.classList.remove('auto-refreshing');
-                }
-            }, 1200);
-        }
         const options = {
             num_results: actualScope.startsWith('filter:') ? 100 : 50,
             newer_than_ts: newerThanTs,
@@ -336,6 +363,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user }) => {
         getEvents(actualScope, options, userId)
             .then(data => {
                 if (viewRef.current !== view) return;
+                setUpdatedAt(Date.now());
                 // Handle viewed data from server
                 if (data._serverViewedData) {
                     const serverData = data._serverViewedData;
@@ -465,71 +493,83 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user }) => {
         return list;
     })();
 
+    // Newer / Older in the player step through the list
+    const selectedKey = Array.isArray(selectedMedia) && selectedMedia.length ? makeGroupKey(selectedMedia) : null;
+    const selectedIndex = renderList.findIndex(item => item.key === selectedKey);
+    const hasNewer = selectedIndex > 0;
+    const hasOlder = selectedIndex >= 0 && selectedIndex < renderList.length - 1;
+
+    const step = (offset) => {
+        const item = renderList[selectedIndex + offset];
+        if (!item) return;
+        scrollToSelected.current = true;
+        handleSelectMedia(item.group);
+    };
+    if (navRef) {
+        navRef.current = { refresh: handlePullDown, newer: () => step(-1), older: () => step(1) };
+    }
+
+    useEffect(() => {
+        if (!scrollToSelected.current) return;
+        scrollToSelected.current = false;
+        listRef.current?.querySelector('.event-card.selected')?.scrollIntoView?.({ block: 'nearest' });
+    }, [selectedMedia]);
+
+    useEffect(() => {
+        onStatus?.({ updatedAt, refreshing, hasNewer, hasOlder });
+    }, [updatedAt, refreshing, hasNewer, hasOlder, onStatus]);
+
+    // For 'latest' (ungrouped) watched means every video was; elsewhere the event was opened
+    const groupingScope = isSearch(scope) ? localStorage.getItem('lastNonSearchScope') || 'latest' : scope;
+    let lastDay = null;
+
     return (
-        <div className="timeline-container">
-            <div className="timeline">
-                {/* Pulldown button above the first event */}
-                <button ref={pulldownButtonRef} className={`timeline-pulldown${refreshing ? ' refreshing' : ''}`} onClick={handlePullDown} disabled={refreshing}>
-                    <span className={`refresh-icon${refreshing ? ' spinning' : ''}`} aria-label="refresh" role="img">
-                        <img src="/images/refresh-icon.png" alt="refresh" width="20" height="20" style={{display:'block'}} />
-                    </span>
-                    {refreshing ? 'Refreshing...' : 'Get New Events'}
-                </button>
-                {/* Timeline events */}
-                {renderList.map(({ key, group }) => {
-                    const isSelected = selectedMedia && key === makeGroupKey(selectedMedia);
-                    
-                    // For 'latest' scope (ungrouped), check individual video views
-                    // For other scopes (grouped), check group views
-                    // Handle search scope by using the actual scope for grouping logic
-                    let actualScopeForGrouping = scope;
-                    if (scope.startsWith('search:')) {
-                        const storedScope = localStorage.getItem('lastNonSearchScope');
-                        actualScopeForGrouping = storedScope || 'latest';
-                    }
-                    const isSeen = actualScopeForGrouping === 'latest'
-                        ? group.every(event => seenVideos.includes(event.object_key))
-                        : seenGroups.includes(key);
-                    
-                    return (
+        <div className="timeline" ref={listRef}>
+            {isSearch(scope) && (
+                <div className="search-banner">
+                    <span>Events before <strong>{searchTime(scope).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</strong></span>
+                    <button type="button" className="text-button" onClick={onBackToLive}>Back to live</button>
+                </div>
+            )}
+            {renderList.map(({ key, group }) => {
+                const isSeen = groupingScope === 'latest'
+                    ? group.every(event => seenVideos.includes(event.object_key))
+                    : seenGroups.includes(key);
+                const day = dayLabel(group[0].event_ts);
+                const heading = day !== lastDay ? <h2 className="day-heading">{day}</h2> : null;
+                lastDay = day;
+
+                return (
+                    <React.Fragment key={key}>
+                        {heading}
                         <EventCard
-                            key={key}
                             event={group}
                             onSelectMedia={handleSelectMedia}
-                            isSelected={isSelected}
+                            isSelected={key === selectedKey}
                             isSeen={isSeen}
                             seenVideos={seenVideos}
                         />
-                    );
-                })}
-                {loading && (
-                    <div className="loading-indicator" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '16px' }}>
-                        <span className="refresh-icon spinning">
-                            <img
-                                src="/images/refresh-icon.png"
-                                alt="Loading..."
-                                width={32}
-                                height={32}
-                                style={{ display: 'block' }}
-                            />
-                        </span>
-                    </div>
-                )}
-                {error && (
-                    <div className="error-indicator">
-                        {error}{' '}
-                        <button className="retry-button" onClick={() => loadEvents(Boolean(lastKey), new Date())}>
-                            Try again
-                        </button>
-                    </div>
-                )}
-                {!loading && !error && reachedEnd && (
-                    <div className="timeline-end">{renderList.length ? 'End of list' : 'No events found'}</div>
-                )}
-                <div ref={sentinelRef} style={{ height: 1 }} />
-            </div>
-
-            {/* MediaViewer is now rendered in App.js */}
+                    </React.Fragment>
+                );
+            })}
+            {loading && (
+                <div className="loading-indicator" role="status">
+                    <span className="spinner" aria-hidden="true" />
+                    <span className="visually-hidden">Loading events</span>
+                </div>
+            )}
+            {error && (
+                <div className="error-indicator" role="alert">
+                    {error}{' '}
+                    <button type="button" className="retry-button" onClick={() => loadEvents(Boolean(lastKey), new Date())}>
+                        Try again
+                    </button>
+                </div>
+            )}
+            {!loading && !error && reachedEnd && (
+                <div className="timeline-end">{renderList.length ? 'End of list' : 'No events found'}</div>
+            )}
+            <div ref={sentinelRef} style={{ height: 1 }} />
         </div>
     );
 };

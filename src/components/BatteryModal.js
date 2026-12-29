@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { getBatteryHistory } from '../api';
 
-function BatteryModal({ cameraName, currentBattery, onClose }) {
+function BatteryModal({ cameraName, currentBattery, onClose, tabs }) {
     const [hours, setHours] = useState(24);
     const [attempt, setAttempt] = useState(0); // bumped by Retry
     const [historyData, setHistoryData] = useState([]);
@@ -111,6 +111,7 @@ function BatteryModal({ cameraName, currentBattery, onClose }) {
                 </div>
 
                 <div className="temperature-modal-body">
+                    {tabs}
                     <div className="time-range-selector">
                         {timeRanges.map(range => (
                             <button

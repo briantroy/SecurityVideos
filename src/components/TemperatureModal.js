@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { getTemperatureHistory } from '../api';
 
-function TemperatureModal({ cameraName, currentTemp, onClose }) {
+function TemperatureModal({ cameraName, currentTemp, onClose, tabs }) {
     const [hours, setHours] = useState(24);
     const [attempt, setAttempt] = useState(0); // bumped by Retry
     const [historyData, setHistoryData] = useState([]);
@@ -114,6 +114,7 @@ function TemperatureModal({ cameraName, currentTemp, onClose }) {
                 </div>
 
                 <div className="temperature-modal-body">
+                    {tabs}
                     <div className="time-range-selector">
                         {timeRanges.map(range => (
                             <button

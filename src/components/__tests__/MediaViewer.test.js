@@ -30,6 +30,8 @@ describe('MediaViewer', () => {
   beforeEach(() => {
     localStorage.clear();
     jest.clearAllMocks();
+    // jsdom cannot play media
+    jest.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   });
 
   test('renders nothing when no event group provided', () => {
@@ -68,50 +70,45 @@ describe('MediaViewer', () => {
     expect(screen.getByText(expectedDate)).toBeInTheDocument();
   });
 
-  test('shows navigation controls for multiple events', () => {
+  test('offers each clip of a multi-clip event', () => {
     render(<MediaViewer event={mockEventGroup} />);
 
-    expect(screen.getByText('Previous')).toBeInTheDocument();
-    expect(screen.getByText('Next')).toBeInTheDocument();
-    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clip 1 of 2: Front Door' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Clip 2 of 2: Back Yard' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  test('does not show navigation for single event', () => {
+  test('does not offer clips for a single event', () => {
     render(<MediaViewer event={[mockEventGroup[0]]} />);
-
-    expect(screen.queryByText('Previous')).not.toBeInTheDocument();
-    expect(screen.queryByText('Next')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Clip/ })).not.toBeInTheDocument();
   });
 
-  test('navigates to next event when Next button clicked', () => {
-    render(<MediaViewer event={mockEventGroup} />);
+  test('plays the clip that is picked', () => {
+    const { container } = render(<MediaViewer event={mockEventGroup} />);
 
-    expect(screen.getByText('Front Door')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('Next'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clip 2 of 2: Back Yard' }));
 
     expect(screen.getByText('Back Yard')).toBeInTheDocument();
-    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+    expect(container.querySelector('video')).toHaveAttribute('src', 'https://example.com/video2.mp4');
   });
 
-  test('navigates to previous event when Previous button clicked', () => {
-    render(<MediaViewer event={mockEventGroup} />);
+  test('steps to newer and older events, and disables a direction with nowhere to go', () => {
+    const onOlder = jest.fn();
+    render(<MediaViewer event={mockEventGroup} onOlder={onOlder} />);
 
-    fireEvent.click(screen.getByText('Next'));
-    expect(screen.getByText('Back Yard')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('Previous'));
-
-    expect(screen.getByText('Front Door')).toBeInTheDocument();
-    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Newer event' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Older event' }));
+    expect(onOlder).toHaveBeenCalled();
   });
 
-  test('wraps around when navigating past boundaries', () => {
-    render(<MediaViewer event={mockEventGroup} />);
+  test('reports the clip that is played', () => {
+    const onPlay = jest.fn();
+    const group = [...mockEventGroup];
+    group.onPlay = onPlay;
+    const { container } = render(<MediaViewer event={group} />);
 
-    fireEvent.click(screen.getByText('Previous'));
-    expect(screen.getByText('Back Yard')).toBeInTheDocument();
-    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+    fireEvent.play(container.querySelector('video'));
+
+    expect(onPlay).toHaveBeenCalledWith(mockEventGroup[0]);
   });
 
   test('calls markVideoAsViewed when provided', () => {
@@ -121,7 +118,7 @@ describe('MediaViewer', () => {
 
     render(<MediaViewer event={eventGroupWithCallback} />);
 
-    expect(markVideoAsViewed).toHaveBeenCalledWith('video-1');
+    expect(markVideoAsViewed).toHaveBeenCalledWith('video-1', new Date(mockEventGroup[0].event_ts).toISOString());
   });
 
   test('applies autoplay when specified', () => {
@@ -139,7 +136,7 @@ describe('MediaViewer', () => {
 
     const video = container.querySelector('video');
     expect(video).toHaveAttribute('controls');
-    expect(video).toHaveAttribute('preload', 'auto');
+    expect(video).toHaveAttribute('preload', 'metadata');
     expect(video).toHaveAttribute('playsInline');
   });
 });
