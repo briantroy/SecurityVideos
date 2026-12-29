@@ -2,9 +2,9 @@
 
 Copies of the code running in AWS (us-east-1) as of 2026-12-29. Each folder is named after its Lambda function, and each downloaded package matched Lambda's SHA-256 checksum. Editing a file here does not deploy it.
 
-## Changed since the copy, not yet deployed
+## Changed since the first copy
 
-All of these work with the web app as it was before this branch, and can be deployed one at a time in any order.
+Deployed on 2026-12-29; the live code was then compared with these files and matched. All of these also work with the web app as it was before this branch.
 
 | Function | Change |
 |---|---|
@@ -12,7 +12,7 @@ All of these work with the web app as it was before this branch, and can be depl
 | `last5Videos_v3` | Paging rewritten: a next-page key whenever there are older videos, and it stops at the end of history. No longer logs the request. |
 | `internalJWTAuthenticator` | Passes the user's email to the API. Less logging. |
 | `authStatus`, `googleIDTokentoJWT` | Less logging. |
-| `UserSeenVideos_v2`, `video-event-view` | Only the signed-in user's own records. This takes effect once `internalJWTAuthenticator` is deployed too. |
+| `UserSeenVideos_v2`, `video-event-view` | Only the signed-in user's own records. |
 | `getCameraNamesv2` | Changes are accepted only from the web app's own origins. |
 | `gAppsFamilyAuthenticator` | The Google token must be issued to this app. `GOOGLE_CLIENT_ID` can override the built-in ID. |
 
