@@ -75,7 +75,6 @@ def lambda_handler(event, context):
         "exp": datetime.utcnow() + timedelta(days=10)
     }
     session_token = jwt.encode(payload, JWT_SECRET, algorithm="HS256")
-    print("session_token: ", session_token)
 
     # Step 5: Return Set-Cookie header
     cookie = (

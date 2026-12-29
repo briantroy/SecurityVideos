@@ -58,6 +58,7 @@ import boto3
 import os
 from botocore.exceptions import ClientError
 from datetime import datetime
+from urllib.parse import unquote
 
 # Allowed origins for CORS
 ALLOWED_ORIGINS = {
@@ -177,6 +178,20 @@ def validate_timestamp(timestamp_str):
     return None
 
 
+def is_own_user_id(event, user_id):
+    """
+    True when user_id is the signed-in user's email address.
+    The authorizer supplies the email. If it does not (an older authorizer is
+    still deployed), the request is allowed, as it was before.
+    """
+    authorizer = (event.get('requestContext') or {}).get('authorizer') or {}
+    email = authorizer.get('email')
+    if not email:
+        print("No email from the authorizer; userId not checked")
+        return True
+    return unquote(user_id).lower() == email.lower()
+
+
 def handle_get(event):
     """
     Handle GET request to retrieve viewed videos for a user.
@@ -212,6 +227,9 @@ def handle_get(event):
                 'error': 'userId is required',
                 'hint': 'Provide userId in path parameters (/viewed-videos/{userId}), query parameters (?userId=xxx), or request body'
             }, event)
+
+        if not is_own_user_id(event, user_id):
+            return create_response(403, {'error': 'userId does not match the signed-in user'}, event)
 
         # Note: Do NOT decode the user_id - DynamoDB stores it in the encoded format
         # user_id will be something like "brian.roy%40brianandkelly.ws"

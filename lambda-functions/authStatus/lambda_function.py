@@ -11,11 +11,9 @@ def get_cookie_value(cookie_header, cookie_name):
         print("No cookie header found")
         return None
     cookies = cookie_header.split(';')
-    print("Cookies: ", cookies)
     for cookie in cookies:
         name, _, value = cookie.strip().partition('=')
         if name == cookie_name:
-            print(f"Found cookie: {name}={value}")  
             return value
     return None
 
@@ -79,7 +77,6 @@ def lambda_handler(event, context):
     if token:
         try:
             payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALG])
-            print("Good Token, JWT payload:", payload)
             principal_id = payload['user_id']
             response = { 
                 'email': payload.get('email', ''),

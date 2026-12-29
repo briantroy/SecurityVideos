@@ -47,6 +47,7 @@ import json
 import boto3
 import os
 from datetime import datetime
+from urllib.parse import unquote
 from botocore.exceptions import ClientError
 
 # Allowed origins for CORS
@@ -126,6 +127,20 @@ def handle_options(event):
     }
 
 
+def is_own_user_id(event, user_id):
+    """
+    True when user_id is the signed-in user's email address.
+    The authorizer supplies the email. If it does not (an older authorizer is
+    still deployed), the request is allowed, as it was before.
+    """
+    authorizer = (event.get('requestContext') or {}).get('authorizer') or {}
+    email = authorizer.get('email')
+    if not email:
+        print("No email from the authorizer; userId not checked")
+        return True
+    return unquote(user_id).lower() == email.lower()
+
+
 def handle_save(event):
     """
     Handle POST/PUT request to save an event or video view record
@@ -149,6 +164,9 @@ def handle_save(event):
                 'error': 'userId is required in path parameters',
                 'hint': 'Provide userId in path (/save-view/{userId}) or query parameters (?userId=xxx)'
             }, event)
+
+        if not is_own_user_id(event, user_id):
+            return create_response(403, {'error': 'userId does not match the signed-in user'}, event)
 
         # Parse the request body
         if isinstance(event.get('body'), str):

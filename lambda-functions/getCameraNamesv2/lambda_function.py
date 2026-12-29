@@ -41,6 +41,14 @@ def lambda_handler(event, context):
 
     # Handle POST request to update camera metadata
     if method == 'POST':
+        # Browsers send Origin with cross-site requests. Refuse writes from any
+        # site but the app, so another page cannot use the signed-in cookie.
+        if origin and origin not in ALLOWED_ORIGINS:
+            return {
+                'statusCode': 403,
+                'headers': cors_headers,
+                'body': json.dumps({'error': 'Origin not allowed'})
+            }
         try:
             # Parse the request body
             body = event.get('body', '{}')

@@ -13,8 +13,13 @@ def lambda_handler(event, context):
     """
     import urllib.request
     import json
+    import os
 
     allowed_domain = "brianandkelly.ws"
+    # The web app's OAuth client ID (public: the app ships it to browsers)
+    client_id = os.environ.get(
+        'GOOGLE_CLIENT_ID',
+        '522648161569-735fsdpk8vf40tl854ktv0kg9629hn8d.apps.googleusercontent.com')
 
     # print(event)
     # Get the user info from Google for the recieved token...
@@ -29,7 +34,8 @@ def lambda_handler(event, context):
         user = result['sub']
         effect = 'Deny'
 
-        if domain == allowed_domain:
+        # The token must be from our domain and issued to this app
+        if domain == allowed_domain and result.get('aud') == client_id:
             effect = 'Allow'
             
         print("Access request for user: " + result['email'] + " with effect: " + effect + " processed.")

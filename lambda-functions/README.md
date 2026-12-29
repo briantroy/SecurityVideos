@@ -4,8 +4,17 @@ Copies of the code running in AWS (us-east-1) as of 2026-12-29. Each folder is n
 
 ## Changed since the copy, not yet deployed
 
-- `camera_temperatures` and `camera_batteries`: the `latest` request now takes camera names from `camera-info.json` in the `security-alarms-metadata` bucket instead of scanning the whole history table, which had grown too large to read before the function timed out. Both now need `s3:GetObject` on that file. Only cameras that have uploaded video are returned.
-- `camera_temperatures` and `camera_batteries`: they no longer log the incoming request.
+All of these work with the web app as it was before this branch, and can be deployed one at a time in any order.
+
+| Function | Change |
+|---|---|
+| `camera_temperatures`, `camera_batteries` | The `latest` request takes camera names from `camera-info.json` (bucket `security-alarms-metadata`) instead of scanning the history table, which had grown too large to read in time. Needs `s3:GetObject` on that file. No longer logs the request. |
+| `last5Videos_v3` | Paging rewritten: a next-page key whenever there are older videos, and it stops at the end of history. No longer logs the request. |
+| `internalJWTAuthenticator` | Passes the user's email to the API. Less logging. |
+| `authStatus`, `googleIDTokentoJWT` | Less logging. |
+| `UserSeenVideos_v2`, `video-event-view` | Only the signed-in user's own records. This takes effect once `internalJWTAuthenticator` is deployed too. |
+| `getCameraNamesv2` | Changes are accepted only from the web app's own origins. |
+| `gAppsFamilyAuthenticator` | The Google token must be issued to this app. `GOOGLE_CLIENT_ID` can override the built-in ID. |
 
 ## Settings
 
