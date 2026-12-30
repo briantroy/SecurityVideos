@@ -271,4 +271,51 @@ describe('MediaViewer', () => {
       expect(screen.queryByRole('group', { name: 'Other cameras' })).not.toBeInTheDocument();
     });
   });
+
+  describe('other cameras on a small screen', () => {
+    const porch = { ...otherCamera, object_key: 'porch', camera_name: 'Porch', uri: 'https://example.com/porch.mp4' };
+    const toggle = () => screen.getByRole('button', { name: /other camera/ });
+    const strip = (container) => container.querySelector('.media-clips');
+
+    test('are counted on a button, and kept away until asked for', () => {
+      const { container } = render(<MediaViewer event={mockEventGroup} related={[otherCamera, porch]} />);
+
+      expect(toggle()).toHaveAccessibleName('Show 2 other cameras');
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+      expect(strip(container)).not.toHaveClass('show-others');
+
+      fireEvent.click(toggle());
+      expect(toggle()).toHaveAccessibleName('Hide 2 other cameras');
+      expect(strip(container)).toHaveClass('show-others');
+    });
+
+    test('have no button when there are none', () => {
+      render(<MediaViewer event={mockEventGroup} />);
+      expect(screen.queryByRole('button', { name: /other camera/ })).not.toBeInTheDocument();
+    });
+
+    test('are put away again for the next event', () => {
+      const { container, rerender } = render(<MediaViewer event={mockEventGroup} related={[porch]} />);
+      fireEvent.click(toggle());
+      rerender(<MediaViewer event={[...mockEventGroup]} related={[porch]} />);
+      expect(strip(container)).not.toHaveClass('show-others');
+    });
+
+    test('putting them away while one plays goes back to the event', () => {
+      const { container } = render(<MediaViewer event={mockEventGroup} related={[porch]} />);
+      fireEvent.click(toggle());
+      fireEvent.click(screen.getByRole('button', { name: 'Same moment: Porch' }));
+      expect(playing(container)).toBe(porch.uri);
+
+      fireEvent.click(toggle());
+      expect(playing(container)).toBe(mockEventGroup[0].uri);
+      expect(strip(container)).not.toHaveClass('show-others');
+    });
+
+    test('a single clip of the event is marked as not worth a row by itself', () => {
+      const { container } = render(<MediaViewer event={[mockEventGroup[0]]} related={[porch]} />);
+      expect(container.querySelector('.clip-row')).toHaveClass('solo');
+    });
+  });
 });
+

@@ -301,21 +301,27 @@ select:focus-visible {
   font-weight: 700;
 }
 
+/* Camera, time and the step buttons; the event's clips on lines of their own */
 .media-info {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 16px;
+  column-gap: 8px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--line);
 }
 
 .media-title {
   flex: 1;
   min-width: 0;
+  padding-left: 8px;
 }
 
 .media-camera {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 17px;
   font-weight: 700;
 }
@@ -327,35 +333,94 @@ select:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.media-clips {
-  flex: 0 0 116px;
+/* Where there is no room to show them all the time */
+.others-toggle {
+  flex: none;
+  min-width: 60px;
+  height: 44px;
   display: flex;
-  justify-content: flex-end;
-  justify-content: safe flex-end;
-  gap: 2px; /* between the two rows, which share one strip when space is short */
-  overflow-x: auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border: 1px dashed var(--acc);
+  border-radius: 10px;
+  background: none;
+  color: var(--acc);
+  line-height: 1.15;
+}
+
+.others-toggle strong {
+  font-size: 15px;
+}
+
+.others-toggle span {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.others-toggle[aria-expanded="true"] {
+  border-style: solid;
+  background: var(--soft);
+}
+
+/* Every clip can be seen: they wrap, and a long event scrolls down */
+.media-clips {
+  order: 1;
+  flex: 1 0 100%;
+  min-width: 0;
+  max-height: 164px; /* two rows, and the top of a third to show there is more */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.media-clips.show-others {
+  max-height: 232px;
+}
+
+.media-clips:empty {
+  display: none;
 }
 
 .clip-row {
-  box-sizing: border-box; /* so that room made for a row's name does not widen it */
-  display: flex;
-  flex: none;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 6px;
+  margin-top: 6px;
 }
 
-/* In a single strip, a line sets the other cameras apart */
+/* One picture of the clip already playing says nothing */
+.media-clips:not(.show-others) .clip-row.solo,
 .clip-row.others {
+  display: none;
+}
+
+.media-clips.show-others .clip-row.others {
+  display: grid;
+}
+
+.media-clips h3,
+.keys-hint {
+  display: none;
+}
+
+.media-clips .others h3 {
+  display: block;
+  grid-column: 1 / -1;
+  margin: 0;
   padding-left: 2px;
-  border-left: 2px solid var(--line);
+  font-size: 12px;
+  color: var(--mut);
 }
 
 .media-clips button {
-  flex: none;
-  width: 48px; /* so part of a third one shows that the strip scrolls */
-  height: 44px;
-  padding: 2px;
-  border: 2px solid transparent;
-  border-radius: 8px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 3px solid transparent;
+  border-radius: 9px;
   background: var(--bg-tertiary);
   font-weight: 700;
 }
@@ -370,22 +435,14 @@ select:focus-visible {
   border-color: var(--acc);
 }
 
-.media-clips h3,
-.clip-name,
-.keys-hint {
-  display: none;
-}
-
 .clip-picture {
-  display: block;
   width: 100%;
-  height: 100%;
-}
-
-@media (max-width: 359px) {
-  .media-clips {
-    flex-basis: 60px;
-  }
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--bg-quaternary);
 }
 
 .media-clips img {
@@ -393,13 +450,22 @@ select:focus-visible {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 4px;
+}
+
+.clip-name {
+  box-sizing: border-box;
+  width: 100%;
+  overflow: hidden;
+  padding: 2px 4px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
 }
 
 .media-step {
   display: flex;
   gap: 4px;
-  margin-left: auto;
 }
 
 .step-button {
@@ -1425,19 +1491,12 @@ select:focus-visible {
   font-weight: 400;
 }
 
-/* ---------- Small windows: rail, list and player side by side ---------- */
+/* ---------- Tablets and windows: navigation in a rail ---------- */
 @media (min-width: 700px) and (min-height: 500px) {
   .shell {
-    grid-template-columns: 72px 320px minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas: "nav header player" "nav list player";
-    background: var(--bg);
-  }
-
-  .view-header,
-  .timeline-panel {
-    background: var(--surf);
-    border-right: 1px solid var(--line);
+    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "nav header" "nav player" "nav list";
   }
 
   .header-account {
@@ -1449,7 +1508,7 @@ select:focus-visible {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 10px 6px;
+    padding: 10px 6px calc(10px + env(safe-area-inset-bottom));
     border: 0;
     background: var(--nav-bg);
   }
@@ -1486,100 +1545,8 @@ select:focus-visible {
     left: calc(72px + env(safe-area-inset-left));
   }
 
-  .media-viewer-panel {
-    overflow-y: auto;
-    padding: 14px;
-  }
-
-  .media-viewer-panel:empty {
-    aspect-ratio: auto;
-    background: none;
-  }
-
-  /* Never so tall that the controls under the video leave the window */
-  .media-container {
-    max-height: calc(100vh - 170px);
-    border-radius: 12px;
-  }
-
-  .media-info {
-    flex-wrap: wrap;
-    padding: 10px 0;
-    border-bottom: 0;
-  }
-
-  /* Room for a row of labelled pictures under the camera name */
-  .media-clips {
-    order: 3;
-    flex: 1 0 100%;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: 10px;
-  }
-
-  .media-clips:empty {
-    display: none;
-  }
-
-  /* Here there is room for a labelled row each, the other cameras smaller */
-  .clip-row {
-    flex: 1 0 100%;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-
-  .clip-row.others {
-    padding-left: 0;
-    border-left: 0;
-  }
-
-  .clip-row.others button {
-    width: clamp(88px, calc((100% - 40px) / 5), 104px);
-  }
-
-  .media-clips h3 {
-    display: block;
-    flex: 1 0 100%;
-    margin: 0;
-    font-size: 13px;
-    color: var(--mut);
-  }
-
-  /* Narrower in a narrow player, so that the other cameras stay in view */
-  .media-clips button {
-    width: clamp(100px, calc((100% - 30px) / 4), 150px);
-    height: auto;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    padding: 0;
-    border-width: 3px;
-    border-radius: 10px;
-    background: var(--surf);
-  }
-
-  .clip-picture {
-    aspect-ratio: 16 / 9;
-    height: auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--bg-quaternary);
-  }
-
-  .media-clips img {
-    border-radius: 0;
-  }
-
   .clip-name {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    overflow: hidden;
     padding: 4px 6px;
-    text-align: left;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-size: 12px;
   }
 
@@ -1628,7 +1595,117 @@ select:focus-visible {
   }
 }
 
-@media (min-width: 700px) and (min-height: 500px) and (hover: hover) and (pointer: fine) {
+/* ---------- Tablet held upright: the video across the top, the list under it ---------- */
+@media (min-width: 700px) and (max-width: 1199px) and (min-height: 500px) and (orientation: portrait) {
+  /* Never so tall that the list is squeezed out */
+  .media-container {
+    max-height: 46vh;
+  }
+
+  .media-clips {
+    max-height: 196px;
+  }
+
+  .media-clips.show-others {
+    max-height: 280px;
+  }
+
+  .clip-row {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  }
+}
+
+/* ---------- Wider than tall, or a desktop: list and player side by side ---------- */
+@media (min-width: 700px) and (min-height: 500px) and (orientation: landscape), (min-width: 1200px) and (min-height: 500px) {
+  .shell {
+    grid-template-columns: 72px 320px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "nav header player" "nav list player";
+    background: var(--bg);
+  }
+
+  .view-header,
+  .timeline-panel {
+    background: var(--surf);
+    border-right: 1px solid var(--line);
+  }
+
+  .media-viewer-panel {
+    overflow-y: auto;
+    padding: 14px;
+  }
+
+  .media-viewer-panel:empty {
+    aspect-ratio: auto;
+    background: none;
+  }
+
+  /* Never so tall that the controls under the video leave the window */
+  .media-container {
+    max-height: calc(100vh - 170px);
+    border-radius: 12px;
+  }
+
+  .media-info {
+    padding: 10px 0;
+    border-bottom: 0;
+  }
+
+  .media-title {
+    padding-left: 0;
+  }
+
+  /* There is room to show the other cameras all the time */
+  .others-toggle {
+    display: none;
+  }
+
+  .media-clips,
+  .media-clips.show-others {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: none;
+    margin-top: 8px;
+    overflow: visible;
+  }
+
+  .media-clips:empty {
+    display: none;
+  }
+
+  /* A labelled row each, the other cameras smaller */
+  .media-clips .clip-row,
+  .media-clips:not(.show-others) .clip-row.solo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 0;
+  }
+
+  .media-clips .clip-row h3 {
+    display: block;
+    flex: 1 0 100%;
+    margin: 0;
+    padding-left: 0;
+    font-size: 13px;
+    color: var(--mut);
+  }
+
+  /* Narrower in a narrow player, so that the other cameras stay in view */
+  .media-clips button {
+    width: clamp(100px, calc((100% - 30px) / 4), 150px);
+    border-radius: 10px;
+    background: var(--surf);
+  }
+
+  .media-clips .clip-row.others button {
+    width: clamp(88px, calc((100% - 40px) / 5), 104px);
+  }
+}
+
+@media (min-width: 700px) and (min-height: 500px) and (orientation: landscape) and (hover: hover) and (pointer: fine),
+  (min-width: 1200px) and (min-height: 500px) and (hover: hover) and (pointer: fine) {
   .keys-hint {
     display: block;
     margin: 16px 0 0;
@@ -1770,8 +1847,14 @@ select:focus-visible {
 
   .media-info {
     order: -1;
+    flex-wrap: nowrap;
     padding: 4px 8px;
     border-bottom: 0;
+  }
+
+  .media-title {
+    min-width: 96px; /* a long event's strip scrolls before the name goes */
+    padding-left: 0;
   }
 
   .media-camera {
@@ -1794,22 +1877,75 @@ select:focus-visible {
     color: #fff;
   }
 
-  /* The row is only as tall as its buttons, so show as many as fit */
-  .media-clips {
-    flex: 0 1 auto;
+  /* After the event's own clips; the others open to its left, so it stays put */
+  .others-toggle {
+    order: 1;
+    border-color: #475569;
+    color: #9ccef8;
   }
 
-  .media-clips button {
+  .others-toggle[aria-expanded="true"] {
     background: #1f2937;
   }
 
-  .media-clips button.related,
+  /* One strip beside the camera name, as there is no height to spare */
+  .media-clips,
+  .media-clips.show-others {
+    order: 0;
+    flex: 0 1 auto;
+    display: flex;
+    gap: 2px;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .media-clips:empty {
+    display: none;
+  }
+
+  .media-step {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .clip-row,
+  .media-clips.show-others .clip-row.others {
+    display: flex;
+    flex: none;
+    gap: 4px;
+    margin-top: 0;
+  }
+
   .clip-row.others {
+    padding-left: 2px;
+    border-left: 2px solid #475569;
+  }
+
+  .media-clips .others h3,
+  .clip-name {
+    display: none;
+  }
+
+  .media-clips button {
+    flex: none;
+    width: 48px;
+    height: 44px;
+    border-width: 2px;
+    background: #1f2937;
+  }
+
+  .media-clips button.related {
     border-color: #475569;
   }
 
   .media-clips button[aria-pressed="true"] {
     border-color: #78bdf5;
+  }
+
+  .clip-picture {
+    height: 100%;
+    aspect-ratio: auto;
   }
 
   .cameras-screen {

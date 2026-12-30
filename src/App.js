@@ -370,6 +370,7 @@ function App() {
                     temperatures={temperatures}
                     batteries={batteries}
                     onOpenSensors={setSensorCamera}
+                    user={user}
                     onOpenAccount={() => setPanel('account')}
                     theme={theme}
                     onSelectTheme={selectTheme}
