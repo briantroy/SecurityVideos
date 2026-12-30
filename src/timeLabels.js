@@ -25,3 +25,13 @@ export const sinceLabel = (timestamp) => {
     if (minutes < 1) return 'just now';
     return minutes < 60 ? `${minutes} min ago` : dayAndTime(timestamp);
 };
+
+// "10:24:02", to tell apart the clips of one event
+export const clipTime = (timestamp) => new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+    .formatToParts(new Date(timestamp))
+    .filter(part => part.type !== 'dayPeriod')
+    .map(part => part.value)
+    .join('')
+    .trim();
+
+export const clockTime = clock;

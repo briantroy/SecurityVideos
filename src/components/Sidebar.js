@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import ConfirmDialog from './ConfirmDialog';
+import Avatar from './Avatar';
 import { THEMES } from './AccountSheet';
-import { UpIcon, DownIcon, BatteryIcon, SettingsIcon, SunIcon, MoonIcon, AutoThemeIcon } from './Icons';
+import { UpIcon, DownIcon, BatteryIcon, SunIcon, MoonIcon, AutoThemeIcon } from './Icons';
 import { isBatteryLow } from '../hooks/useSensors';
 import { baseScope } from '../scopes';
 
@@ -71,7 +72,7 @@ function SensorButton({ camera, temperature, battery, onOpen }) {
 // and this opens over it for renaming, reordering and deleting (CSS).
 function Sidebar({
     cameras, filters, filterOrder, currentScope, onSelectScope, onResetScope, onSaveFilters, onEditGroup,
-    temperatures, batteries, onOpenSensors, onOpenAccount, theme, onSelectTheme, isOpen, onClose,
+    temperatures, batteries, onOpenSensors, user, onOpenAccount, theme, onSelectTheme, isOpen, onClose,
 }) {
     const [editingGroups, setEditingGroups] = useState(false);
     const [editingCameras, setEditingCameras] = useState(false);
@@ -176,7 +177,7 @@ function Sidebar({
 
             <div className="views-footer">
                 <button type="button" className="footer-button" title="Account and settings" aria-label="Account and settings" onClick={onOpenAccount}>
-                    <SettingsIcon size={22} />
+                    <Avatar user={user} />
                 </button>
                 <ThemeButton theme={theme} onSelect={onSelectTheme} />
             </div>

@@ -62,6 +62,18 @@ describe('Timeline', () => {
     expect(selectedRow()).toBe('One');
   });
 
+  test('lets the header filter the list, and tells it what has been watched', async () => {
+    const onStatus = jest.fn();
+    render(<Timeline scope="latest" selectedMedia={null} setSelectedMedia={() => {}} navRef={nav} onStatus={onStatus} />);
+    await screen.findByText('Four');
+    await React.act(async () => {});
+
+    React.act(() => nav.current.showOnlyUnwatched(true));
+
+    expect(rows()).toEqual(['One', 'Four']);
+    expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({ onlyUnwatched: true, seenVideos: ['v2', 'v3'] }));
+  });
+
   test('does not page through history by itself while filtering', async () => {
     getEvents.mockResolvedValue({ Items: items, LastEvaluatedKey: { event_ts: items[3].event_ts } });
     await load();
