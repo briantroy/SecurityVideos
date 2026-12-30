@@ -1,5 +1,69 @@
 export const API_HOST = 'https://api.security-videos.brianandkelly.ws/v4';
 
+const isRefusal = (status) => status === 401 || status === 403;
+
+const sessionListeners = new Set();
+
+/** Calls listener when the API stops accepting this browser's session. */
+export const onSessionEnded = (listener) => {
+    sessionListeners.add(listener);
+    return () => sessionListeners.delete(listener);
+};
+
+// Does the API say we are not signed in? true, false, or null if no answer can be read
+const askStatus = async (credentials) => {
+    try {
+        const response = await fetch(`${API_HOST}/auth/status`, { credentials });
+        if (isRefusal(response.status)) return true;
+        return response.ok ? false : null;
+    } catch {
+        return null;
+    }
+};
+
+const findOutIfSignedOut = async () => {
+    const answer = await askStatus('include');
+    if (answer !== null) return answer;
+    // API Gateway's refusals carry CORS headers that stop the browser reading
+    // them when a cookie is sent, so they look like being offline. Asked without
+    // the cookie the refusal can be read, which shows the API can be reached...
+    if ((await askStatus('omit')) !== true) return false;
+    // ...and if it still gives no good answer to the cookie, the session is over
+    return (await askStatus('include')) !== false;
+};
+
+let pendingCheck = null; // requests that fail together share one check
+const checkSession = () => {
+    if (!pendingCheck) {
+        pendingCheck = findOutIfSignedOut()
+            .then(signedOut => {
+                if (signedOut) sessionListeners.forEach(listener => listener());
+                return signedOut;
+            })
+            .finally(() => { pendingCheck = null; });
+    }
+    return pendingCheck;
+};
+
+// fetch for API requests. A refusal, or a failure that cannot be read, also
+// checks the session; errors caused by its end are marked sessionEnded.
+const apiFetch = async (url, options) => {
+    let response;
+    try {
+        response = await fetch(url, options);
+    } catch (error) {
+        if (await checkSession()) error.sessionEnded = true;
+        throw error;
+    }
+    if (isRefusal(response.status) && await checkSession()) {
+        const error = new Error('Your session ended');
+        error.status = response.status;
+        error.sessionEnded = true;
+        throw error;
+    }
+    return response;
+};
+
 /**
  * A helper function to handle API requests using JWT from httpOnly cookie.
  * @param {string} endpoint - The API endpoint to call.
@@ -12,7 +76,7 @@ const fetchFromApi = async (endpoint, params = {}) => {
         Object.keys(params).forEach(key => url.searchParams.append(key, params[key]));
     }
 
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
         method: 'GET',
         credentials: 'include', // Send cookies (JWT)
         headers: {
@@ -44,7 +108,7 @@ export const getCameraList = () => {
  * @returns {Promise<object>}
  */
 export const saveCameraConfig = async (cameras, filters) => {
-    const response = await fetch(`${API_HOST}/cameras`, {
+    const response = await apiFetch(`${API_HOST}/cameras`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -151,7 +215,7 @@ export const getViewedVideos = async (userId, since = null) => {
         url.searchParams.append('since', since);
     }
 
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
         method: 'GET',
         credentials: 'include', // Send cookies (JWT)
         headers: {
@@ -196,7 +260,7 @@ export const markVideoAsViewed = async (userId, videoId, timestamp) => {
     };
 
     // Fire and forget, but log detailed errors for debugging
-    fetch(url, {
+    apiFetch(url, {
         method: 'PUT',
         credentials: 'include', // Send httpOnly JWT cookie
         headers: {
@@ -234,7 +298,7 @@ export const markEventAsViewed = async (userId, eventId, timestamp) => {
     };
 
     // Fire and forget, but log detailed errors for debugging
-    fetch(url, {
+    apiFetch(url, {
         method: 'PUT',
         credentials: 'include', // Send httpOnly JWT cookie
         headers: {

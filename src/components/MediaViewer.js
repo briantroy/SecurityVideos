@@ -1,11 +1,24 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { UpIcon, DownIcon } from './Icons';
+import usePlayerKeys from '../hooks/usePlayerKeys';
+import { dayAndTime } from '../timeLabels';
 
 const VOLUME_KEY = 'mediaViewerVolume';
 const MUTE_KEY = 'mediaViewerMuted';
+const NO_CLIPS = [];
 
-const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
-    const [currentIndex, setCurrentIndex] = useState(0);
+// related: videos from other cameras recorded around the same time
+// inGroup: in a group view, says whether a camera belongs to the group
+const MediaViewer = ({
+    event: eventGroup, related = NO_CLIPS, inGroup, onNewer, onOlder, onRelatedPlay,
+    keysEnabled = true, paused = false,
+}) => {
+    // The clip picked within an event. A new event starts at its first clip.
+    const [picked, setPicked] = useState({ group: null, key: null });
+    // The clip that would not load, if any
+    const [failed, setFailed] = useState({ group: null, key: null });
     const videoRef = useRef(null);
+    const clipsRef = useRef(null);
     // Local state for UI sync
     const [volume, setVolume] = useState(() => {
         const stored = localStorage.getItem(VOLUME_KEY);
@@ -16,8 +29,25 @@ const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
         return stored === 'true';
     });
 
+    const own = Array.isArray(eventGroup) ? eventGroup : NO_CLIPS;
+    // The group's cameras come before the rest
+    const mates = inGroup ? related.filter(clip => inGroup(clip.camera_name)) : NO_CLIPS;
+    const others = inGroup ? related.filter(clip => !inGroup(clip.camera_name)) : related;
+    const clips = own.length ? [...own, ...mates, ...others] : NO_CLIPS;
+    const firstOther = own.length + mates.length;
+    const pickedIndex = picked.group === eventGroup ? clips.findIndex(clip => clip.object_key === picked.key) : -1;
+    const currentIndex = Math.max(pickedIndex, 0);
+    const currentEvent = clips[currentIndex];
+    const currentKey = currentEvent?.object_key;
+    const currentTs = currentEvent?.event_ts;
+    const isOwnClip = currentIndex < own.length;
+    const unavailable = failed.group === eventGroup && failed.key === currentKey;
+
+    const showClip = (clip) => {
+        if (clip) setPicked({ group: eventGroup, key: clip.object_key });
+    };
+
     useEffect(() => {
-        setCurrentIndex(0);
         // If autoplay is enabled, play the video
         if (eventGroup?.autoplay) {
             const timer = setTimeout(() => {
@@ -29,23 +59,22 @@ const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
         }
     }, [eventGroup]);
 
-    // Mark current video as viewed when it's displayed
+    // Mark the event's own video as viewed when it's displayed
     useEffect(() => {
-        if (Array.isArray(eventGroup) && eventGroup.length > 0 && eventGroup.markVideoAsViewed) {
-            const currentEvent = eventGroup[currentIndex] ?? eventGroup[0];
-            if (currentEvent && currentEvent.object_key) {
-                const timestamp = new Date(currentEvent.event_ts).toISOString();
-                eventGroup.markVideoAsViewed(currentEvent.object_key, timestamp);
-            }
+        if (eventGroup?.markVideoAsViewed && currentKey && isOwnClip) {
+            eventGroup.markVideoAsViewed(currentKey, new Date(currentTs).toISOString());
         }
-    }, [currentIndex, eventGroup]);
+    }, [currentKey, currentTs, isOwnClip, eventGroup]);
 
-    // Ensure index stays within bounds if the group shrinks
+    // Keep the picture of the video on screen visible in its strip
     useEffect(() => {
-        if (Array.isArray(eventGroup) && currentIndex >= eventGroup.length) {
-            setCurrentIndex(0);
-        }
-    }, [currentIndex, eventGroup]);
+        clipsRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }, [currentKey]);
+
+    // Something is covering the player
+    useEffect(() => {
+        if (paused) videoRef.current?.pause();
+    }, [paused]);
 
     // Apply saved volume/mute to video when it loads
     useEffect(() => {
@@ -54,14 +83,11 @@ const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
             video.volume = volume;
             video.muted = muted;
         }
-    }, [currentIndex, eventGroup, volume, muted]);
+    }, [currentKey, eventGroup, volume, muted]);
 
-    // Handler for when video ends
+    // Move on to the next video of the event, if there is one
     const handleVideoEnded = () => {
-        // Always advance to next video if there are more videos in the group
-        if (eventGroup && currentIndex < eventGroup.length - 1) {
-            setCurrentIndex(prevIndex => prevIndex + 1);
-        }
+        if (isOwnClip && currentIndex < own.length - 1) showClip(own[currentIndex + 1]);
     };
 
     // Handle time update to check if video is stuck near the end
@@ -79,9 +105,9 @@ const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
         }
     };
 
-    // Explicitly play video when index changes (for subsequent videos in a group)
+    // Play a clip that was picked, or moved on to
     useEffect(() => {
-        if (currentIndex === 0) return;
+        if (!picked.key) return undefined;
 
         // Wait for video element to be ready
         const attemptPlay = () => {
@@ -98,7 +124,7 @@ const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
         const timer = setTimeout(attemptPlay, 100);
 
         return () => clearTimeout(timer);
-    }, [currentIndex]);
+    }, [picked]);
 
     // Save volume/mute changes to localStorage
     const handleVolumeChange = (e) => {
@@ -109,94 +135,83 @@ const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
         localStorage.setItem(MUTE_KEY, video.muted);
     };
 
-    // Handle video load errors (403 = offline storage)
-    const handleVideoError = (e) => {
-        const video = e.target;
-        // Check if the error is likely a 403 (forbidden) - indicating offline storage
-        if (video.error && (video.error.code === video.error.MEDIA_ERR_SRC_NOT_SUPPORTED || video.error.code === video.error.MEDIA_ERR_NETWORK)) {
-            // Make a test request to check the actual HTTP status
-            fetch(video.src, { method: 'HEAD' })
-                .then(response => {
-                    if (response.status === 403) {
-                        if (onOfflineVideoError) {
-                            onOfflineVideoError();
-                        }
-                    }
-                })
-                .catch(() => {
-                    // If fetch fails, also assume it might be a 403 and show popup
-                    if (onOfflineVideoError) {
-                        onOfflineVideoError();
-                    }
-                });
-        }
+    // A video or picture that will not load: archived to offline storage, an old
+    // link, or the network. The browser does not say which.
+    const handleLoadError = (e) => {
+        const { error } = e.target;
+        if (error && error.code !== error.MEDIA_ERR_SRC_NOT_SUPPORTED && error.code !== error.MEDIA_ERR_NETWORK) return;
+        setFailed({ group: eventGroup, key: currentKey });
     };
 
-    // Handle image load errors
-    const handleImageError = (e) => {
-        const img = e.target;
-        // Make a test request to check the actual HTTP status
-        fetch(img.src, { method: 'HEAD' })
-            .then(response => {
-                if (response.status === 403) {
-                    if (onOfflineVideoError) {
-                        onOfflineVideoError();
-                    }
-                }
-            })
-            .catch(() => {
-                // If fetch fails, also assume it might be a 403 and show popup
-                if (onOfflineVideoError) {
-                    onOfflineVideoError();
-                }
-            });
+    const togglePlay = () => {
+        const video = videoRef.current;
+        if (!video) return;
+        if (video.paused) video.play().catch(() => {});
+        else video.pause();
     };
 
-    if (!Array.isArray(eventGroup) || eventGroup.length === 0) {
-        return null;
-    }
+    const toggleFullScreen = () => {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else videoRef.current?.requestFullscreen?.();
+    };
 
-    const currentEvent = eventGroup[currentIndex] ?? eventGroup[0];
+    usePlayerKeys(keysEnabled && clips.length > 0, {
+        ArrowUp: onNewer,
+        ArrowDown: onOlder,
+        ' ': togglePlay,
+        f: toggleFullScreen,
+        '[': () => showClip(clips[currentIndex - 1]),
+        ']': () => showClip(clips[currentIndex + 1]),
+    });
+
     if (!currentEvent) return null;
     const eventDate = currentEvent.event_ts ? new Date(currentEvent.event_ts) : null;
+    const chosen = pickedIndex >= 0;
 
-    const handleNext = () => {
-        setCurrentIndex((prevIndex) => (prevIndex + 1) % eventGroup.length);
+    const clipLabel = (clip, index) => {
+        const camera = clip.camera_name || 'camera';
+        if (index >= own.length) return `Same moment: ${camera}`;
+        return own.length > 1 ? `Clip ${index + 1} of ${own.length}: ${camera}` : `This event: ${camera}`;
     };
+    const rowName = inGroup ? 'In this group' : 'This event';
 
-    const handlePrev = () => {
-        setCurrentIndex((prevIndex) => (prevIndex - 1 + eventGroup.length) % eventGroup.length);
-    };
+    const clipButton = (clip, index) => (
+        <button
+            key={clip.object_key}
+            type="button"
+            className={index < own.length ? 'clip' : 'clip related'}
+            aria-pressed={index === currentIndex}
+            aria-label={clipLabel(clip, index)}
+            title={clip.camera_name}
+            onClick={() => showClip(clip)}
+        >
+            <span className="clip-picture">{clip.thumbnail_uri ? <img src={clip.thumbnail_uri} alt="" /> : index + 1}</span>
+            <span className="clip-name">{clip.camera_name}</span>
+        </button>
+    );
 
     return (
         <div className="media-viewer">
-            <div className="media-info">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1em' }}>
-                    <span style={{ fontWeight: 'bold' }}>{currentEvent.camera_name || ''}</span>
-                    <span>{eventDate ? eventDate.toLocaleString() : ''}</span>
-                </div>
-                {eventGroup.length > 1 && (
-                    <div className="media-navigation">
-                        <button onClick={handlePrev}>Previous</button>
-                        <span>{currentIndex + 1} of {eventGroup.length}</span>
-                        <button onClick={handleNext}>Next</button>
-                    </div>
-                )}
-            </div>
             <div className="media-container">
-                {currentEvent.video_name ? (
+                {unavailable ? (
+                    <div className="clip-unavailable" role="status">
+                        <p>This clip can’t be played. It may have moved to offline storage.</p>
+                        <button type="button" onClick={() => setFailed({ group: null, key: null })}>Try again</button>
+                    </div>
+                ) : currentEvent.video_name ? (
                     <video
                         ref={videoRef}
-                        key={`${currentEvent.object_key}-${currentIndex}`}
+                        key={currentKey}
                         src={currentEvent.uri}
                         controls
                         preload="metadata"
-                        autoPlay={eventGroup?.autoplay || false}
+                        autoPlay={eventGroup.autoplay || chosen}
                         className="video-embed"
                         playsInline
                         webkit-playsinline="true"
+                        onPlay={() => (isOwnClip ? eventGroup.onPlay : onRelatedPlay)?.(currentEvent)}
                         onVolumeChange={handleVolumeChange}
-                        onError={handleVideoError}
+                        onError={handleLoadError}
                         onEnded={handleVideoEnded}
                         onTimeUpdate={handleTimeUpdate}
                     />
@@ -205,10 +220,40 @@ const MediaViewer = ({ event: eventGroup, onOfflineVideoError }) => {
                         src={currentEvent.uri}
                         alt={`Event from ${currentEvent.camera_name || 'camera'}`}
                         className="image-embed"
-                        onError={handleImageError}
+                        onError={handleLoadError}
                     />
                 )}
             </div>
+            <div className="media-info">
+                <div className="media-title">
+                    <span className="media-camera">{currentEvent.camera_name || ''}</span>
+                    <span className="media-time" title={eventDate?.toLocaleString()}>{eventDate ? dayAndTime(currentEvent.event_ts) : ''}</span>
+                </div>
+                {/* Always here, so the row keeps its shape when other cameras are found */}
+                <div className="media-clips" ref={clipsRef} role={clips.length > 1 ? 'group' : undefined} aria-label={clips.length > 1 ? 'Clips and cameras' : undefined}>
+                    {clips.length > 1 && (
+                        <div className={related.length > 0 ? 'clip-row labelled' : 'clip-row'} role="group" aria-label={rowName}>
+                            {related.length > 0 && <h3>{rowName}</h3>}
+                            {clips.slice(0, firstOther).map(clipButton)}
+                        </div>
+                    )}
+                    {clips.length > 1 && others.length > 0 && (
+                        <div className="clip-row others labelled" role="group" aria-label="Other cameras">
+                            <h3>Other cameras (within 2 minutes)</h3>
+                            {others.map((clip, index) => clipButton(clip, firstOther + index))}
+                        </div>
+                    )}
+                </div>
+                <div className="media-step">
+                    <button type="button" className="step-button" aria-label="Newer event" disabled={!onNewer} onClick={onNewer}>
+                        <UpIcon size={20} /><span className="step-label">Newer</span>
+                    </button>
+                    <button type="button" className="step-button" aria-label="Older event" disabled={!onOlder} onClick={onOlder}>
+                        <DownIcon size={20} /><span className="step-label">Older</span>
+                    </button>
+                </div>
+            </div>
+            <p className="keys-hint">Keys: ↑ ↓ newer and older · Space play or pause · F full screen · [ ] switch camera</p>
         </div>
     );
 };
