@@ -8,6 +8,10 @@ import { clipTime, clockTime } from '../timeLabels';
 const VOLUME_KEY = 'mediaViewerVolume';
 const MUTE_KEY = 'mediaViewerMuted';
 const NO_CLIPS = [];
+// A finger has to go this far sideways, and further than it goes up or down, to be a swipe
+const SWIPE_PX = 50;
+// The height at the foot of the picture that the scrubber has when the controls are up
+const SCRUBBER_PX = 70;
 
 const clipCount = (n) => `${n} ${n === 1 ? 'clip' : 'clips'}`;
 
@@ -207,6 +211,27 @@ const MediaViewer = ({
         else setControlsFor(currentKey);
     };
 
+    // Swiping the picture moves through the event's clips: left for the next one,
+    // as with photographs
+    const swipeRef = useRef(null);
+    const handleTouchStart = (e) => {
+        swipeRef.current = null;
+        // A second finger means something else, such as zooming
+        if (e.touches.length !== 1) return;
+        const { clientX: x, clientY: y } = e.touches[0];
+        // Dragging along the scrubber moves through this clip instead
+        if (controlsOn && y > e.currentTarget.getBoundingClientRect().bottom - SCRUBBER_PX) return;
+        swipeRef.current = { x, y };
+    };
+    const handleTouchEnd = (e) => {
+        const from = swipeRef.current;
+        swipeRef.current = null;
+        if (!from) return;
+        const dx = e.changedTouches[0].clientX - from.x;
+        const dy = e.changedTouches[0].clientY - from.y;
+        if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > 1.5 * Math.abs(dy)) stepClip(dx < 0 ? 1 : -1);
+    };
+
     const togglePlay = () => {
         const video = videoRef.current;
         if (!video) return;
@@ -296,7 +321,11 @@ const MediaViewer = ({
 
     return (
         <div className="media-viewer">
-            <div className="media-container">
+            <div className="media-container"
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+                onTouchCancel={() => { swipeRef.current = null; }}
+            >
                 {unavailable ? (
                     <div className="clip-unavailable" role="status">
                         <p>This clip can’t be played. It may have moved to offline storage.</p>
