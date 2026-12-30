@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ConfirmDialog from './ConfirmDialog';
-import Avatar from './Avatar';
-import { UpIcon, DownIcon } from './Icons';
+import { THEMES } from './AccountSheet';
+import { UpIcon, DownIcon, BatteryIcon, SettingsIcon, SunIcon, MoonIcon, AutoThemeIcon } from './Icons';
 import { isBatteryLow } from '../hooks/useSensors';
 import { baseScope } from '../scopes';
 
@@ -24,6 +24,22 @@ function MoveButtons({ name, index, count, onMove }) {
     );
 }
 
+const THEME_ICONS = { auto: AutoThemeIcon, light: SunIcon, dark: MoonIcon };
+
+// Shows the appearance in use; pressing it moves to the next
+function ThemeButton({ theme, onSelect }) {
+    const index = Math.max(THEMES.findIndex(([value]) => value === theme), 0);
+    const [value, label] = THEMES[index];
+    const [next, nextLabel] = THEMES[(index + 1) % THEMES.length];
+    const ThemeIcon = THEME_ICONS[value];
+    return (
+        <button type="button" className="footer-button" title={`Appearance: ${label}`}
+            aria-label={`Appearance: ${label}. Switch to ${nextLabel}`} onClick={() => onSelect(next)}>
+            <ThemeIcon size={22} />
+        </button>
+    );
+}
+
 // The one tap target for a camera's temperature and battery
 function SensorButton({ camera, temperature, battery, onOpen }) {
     if (!temperature && !battery) return null;
@@ -36,9 +52,17 @@ function SensorButton({ camera, temperature, battery, onOpen }) {
             aria-label={`${camera}: ${[reading, battery && (low ? 'battery low' : 'battery OK')].filter(Boolean).join(', ')}. Show history`}
             onClick={() => onOpen(camera)}
         >
-            {reading && <span>{reading}</span>}
-            {low && <span className="low-badge">Low batt</span>}
-            {!reading && !low && <span>Batt OK</span>}
+            {/* Temperature last, in a column of its own, so that both line up down the list.
+                Only a low battery takes room from the camera's name. */}
+            <span className="battery-slot" title={battery && (low ? 'Battery low' : 'Battery OK')}>
+                {battery && (
+                    <span className={low ? 'low-badge' : 'battery-ok'}>
+                        <BatteryIcon low={low} size={20} />
+                        {low && 'Low'}
+                    </span>
+                )}
+            </span>
+            <span className="temp-slot">{reading}</span>
         </button>
     );
 }
@@ -46,8 +70,8 @@ function SensorButton({ camera, temperature, battery, onOpen }) {
 // Groups and cameras. A column on desktop. Elsewhere the Cameras screen is used,
 // and this opens over it for renaming, reordering and deleting (CSS).
 function Sidebar({
-    user, cameras, filters, filterOrder, currentScope, onSelectScope, onResetScope, onSaveFilters, onEditGroup,
-    temperatures, batteries, onOpenSensors, onOpenAccount, isOpen, onClose,
+    cameras, filters, filterOrder, currentScope, onSelectScope, onResetScope, onSaveFilters, onEditGroup,
+    temperatures, batteries, onOpenSensors, onOpenAccount, theme, onSelectTheme, isOpen, onClose,
 }) {
     const [editingGroups, setEditingGroups] = useState(false);
     const [editingCameras, setEditingCameras] = useState(false);
@@ -58,6 +82,9 @@ function Sidebar({
         setEditingGroups(isOpen);
         setEditingCameras(isOpen);
     }, [isOpen]);
+
+    // Said by the heading too, as the camera itself may be scrolled out of sight
+    const lowCount = cameras.filter(camera => isBatteryLow(batteries[camera])).length;
 
     // A date search still highlights the view it looks into
     const activeScope = baseScope(currentScope);
@@ -125,7 +152,7 @@ function Sidebar({
                 {cameras.length > 0 && (
                     <>
                         <div className="views-section">
-                            <h3>Cameras</h3>
+                            <h3>Cameras{lowCount > 0 && <span className="low-count"> · {lowCount} low battery</span>}</h3>
                             <button type="button" className="text-button" aria-label={editingCameras ? 'Finish editing cameras' : 'Edit cameras'} onClick={() => setEditingCameras(!editingCameras)}>
                                 {editingCameras ? 'Done' : 'Edit'}
                             </button>
@@ -147,10 +174,12 @@ function Sidebar({
                 )}
             </div>
 
-            <button type="button" className="account-button views-account" onClick={onOpenAccount}>
-                <Avatar user={user} />
-                <span>Account · Appearance</span>
-            </button>
+            <div className="views-footer">
+                <button type="button" className="footer-button" title="Account and settings" aria-label="Account and settings" onClick={onOpenAccount}>
+                    <SettingsIcon size={22} />
+                </button>
+                <ThemeButton theme={theme} onSelect={onSelectTheme} />
+            </div>
 
             {showDeleteConfirm && (
                 <ConfirmDialog

@@ -332,8 +332,21 @@ select:focus-visible {
   display: flex;
   justify-content: flex-end;
   justify-content: safe flex-end;
-  gap: 4px;
+  gap: 2px; /* between the two rows, which share one strip when space is short */
   overflow-x: auto;
+}
+
+.clip-row {
+  box-sizing: border-box; /* so that room made for a row's name does not widen it */
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+/* In a single strip, a line sets the other cameras apart */
+.clip-row.others {
+  padding-left: 2px;
+  border-left: 2px solid var(--line);
 }
 
 .media-clips button {
@@ -813,6 +826,10 @@ select:focus-visible {
   color: var(--nav-mut);
 }
 
+.low-count {
+  color: #ffbd7a;
+}
+
 .view-item {
   display: flex;
   align-items: center;
@@ -890,8 +907,8 @@ select:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
-  padding: 0 6px;
+  gap: 4px;
+  padding: 0 4px;
   border: 0;
   border-radius: 10px;
   background: none;
@@ -904,8 +921,27 @@ select:focus-visible {
   background: rgba(255, 255, 255, 0.08);
 }
 
+.battery-slot {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 20px;
+}
+
+.temp-slot {
+  flex: none;
+  min-width: 36px;
+  text-align: right;
+}
+
+.battery-slot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
 .low-badge {
-  padding: 2px 6px;
+  padding: 2px 4px;
   border-radius: 6px;
   background: #fdecd8;
   color: #8a4300;
@@ -923,8 +959,25 @@ select:focus-visible {
   font-weight: 700;
 }
 
-.views-account {
+.views-footer {
   display: none;
+}
+
+.footer-button {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--nav-mut);
+}
+
+.footer-button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
 }
 
 .views button:focus-visible,
@@ -1468,6 +1521,22 @@ select:focus-visible {
     display: none;
   }
 
+  /* Here there is room for a labelled row each, the other cameras smaller */
+  .clip-row {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .clip-row.others {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .clip-row.others button {
+    width: clamp(88px, calc((100% - 40px) / 5), 104px);
+  }
+
   .media-clips h3 {
     display: block;
     flex: 1 0 100%;
@@ -1476,8 +1545,9 @@ select:focus-visible {
     color: var(--mut);
   }
 
+  /* Narrower in a narrow player, so that the other cameras stay in view */
   .media-clips button {
-    width: 150px;
+    width: clamp(100px, calc((100% - 30px) / 4), 150px);
     height: auto;
     display: flex;
     flex-direction: column;
@@ -1598,14 +1668,12 @@ select:focus-visible {
     display: none;
   }
 
-  .views-account {
+  .views-footer {
     display: flex;
-    justify-content: flex-start;
+    gap: 4px;
     margin: 0 8px;
-    padding: 10px 4px;
+    padding: 6px 4px;
     border-top: 1px solid var(--nav-line);
-    font-size: 14px;
-    font-weight: 600;
   }
 
   .view-title {
@@ -1622,6 +1690,39 @@ select:focus-visible {
 
   .media-container {
     max-height: calc(100vh - 180px);
+  }
+
+  /* Row names beside the pictures, so that both rows fit under the video */
+  .clip-row.labelled {
+    position: relative;
+    padding-left: 96px;
+  }
+
+  .media-clips .labelled h3 {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    width: 84px;
+  }
+}
+
+/* With a mouse the list can be tighter, to show more of the cameras at once */
+@media (min-width: 1200px) and (min-height: 500px) and (hover: hover) and (pointer: fine) {
+  .views-list .view-item {
+    min-height: 34px;
+  }
+
+  .views-list .view-row,
+  .views-list .sensor-button,
+  .views-list .new-group {
+    min-height: 32px;
+  }
+
+  .views-list .views-section {
+    margin-top: 4px;
   }
 }
 
@@ -1702,7 +1803,8 @@ select:focus-visible {
     background: #1f2937;
   }
 
-  .media-clips button.related {
+  .media-clips button.related,
+  .clip-row.others {
     border-color: #475569;
   }
 

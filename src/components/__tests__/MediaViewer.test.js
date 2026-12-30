@@ -237,4 +237,38 @@ describe('MediaViewer', () => {
 
     expect(playing(container)).toBe('https://example.com/video2.mp4');
   });
+
+  describe('clips from the same moment', () => {
+    const clip = (key, camera) => ({ ...otherCamera, object_key: key, camera_name: camera, uri: `https://example.com/${key}.mp4` });
+    const related = [clip('garage', 'Garage'), clip('drive', 'Driveway')];
+    const names = (row) => [...screen.getByRole('group', { name: row }).querySelectorAll('.clip-name')].map(n => n.textContent);
+    const inGroup = (camera) => camera !== 'Garage';
+
+    test('puts the cameras of the group being viewed first, and the others below', () => {
+      const { container } = render(<MediaViewer event={mockEventGroup} related={related} inGroup={inGroup} />);
+
+      expect(names('In this group')).toEqual(['Front Door', 'Back Yard', 'Driveway']);
+      expect(names('Other cameras')).toEqual(['Garage']);
+
+      // The keys step through them in the order shown
+      for (const expected of ['video2', 'drive', 'garage']) {
+        fireEvent.keyDown(document, { key: ']' });
+        expect(playing(container)).toBe(`https://example.com/${expected}.mp4`);
+      }
+    });
+
+    test('keeps the event apart from the other cameras outside a group', () => {
+      render(<MediaViewer event={mockEventGroup} related={related} />);
+
+      expect(names('This event')).toEqual(['Front Door', 'Back Yard']);
+      expect(names('Other cameras')).toEqual(['Garage', 'Driveway']);
+    });
+
+    test('has one row when every camera is in the group', () => {
+      render(<MediaViewer event={mockEventGroup} related={related} inGroup={() => true} />);
+
+      expect(names('In this group')).toEqual(['Front Door', 'Back Yard', 'Garage', 'Driveway']);
+      expect(screen.queryByRole('group', { name: 'Other cameras' })).not.toBeInTheDocument();
+    });
+  });
 });
