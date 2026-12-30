@@ -110,4 +110,36 @@ describe('EventCard', () => {
     expect(cameraChips[0]).toHaveClass('camera-chip--fully-viewed');
     expect(cameraChips[1]).toHaveClass('camera-chip--unviewed');
   });
+
+  describe('on a phone held upright', () => {
+    const fourCameras = ['Front Door', 'Back Yard', 'Porch', 'Driveway', 'Front Door']
+      .map((camera_name, n) => ({ ...mockEventGroup[0], object_key: `k${n}`, camera_name }));
+
+    test('names two cameras, counts the rest and the clips', () => {
+      const { container } = render(<EventCard {...defaultProps} compact event={fourCameras} />);
+
+      expect(container.querySelector('.event-card-cameras')).toHaveTextContent('Front DoorBack Yard +2');
+      expect(container.querySelector('.event-card-details')).toHaveTextContent('5 clips');
+      expect(container.querySelector('.video-count-badge')).toBeNull();
+    });
+
+    test('offers the nearby clips beside the row, without selecting it', () => {
+      const onOpen = jest.fn();
+      const onSelectMedia = jest.fn();
+      render(<EventCard {...defaultProps} compact onSelectMedia={onSelectMedia} isSelected nearby={{ count: 3, onOpen }} />);
+
+      const button = screen.getByRole('button', { name: 'Show 3 clips from nearby cameras' });
+      fireEvent.click(button);
+
+      expect(onOpen).toHaveBeenCalled();
+      expect(onSelectMedia).not.toHaveBeenCalled();
+      expect(button.closest('.event-card')).toBeNull(); // buttons must not nest
+    });
+
+    test('offers nothing when no other camera was recording', () => {
+      render(<EventCard {...defaultProps} compact isSelected nearby={{ count: 0, onOpen: jest.fn() }} />);
+
+      expect(screen.queryByRole('button', { name: /nearby/ })).not.toBeInTheDocument();
+    });
+  });
 });

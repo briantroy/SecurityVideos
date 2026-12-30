@@ -166,4 +166,49 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(screen.getByText('Please sign in to continue.')).toBeInTheDocument();
   });
+
+  const signedInUser = { name: 'Test User', email: 'test@brianandkelly.ws', picture: 'https://example.com/pic.jpg' };
+  const later = () => {
+    let settle;
+    const promise = new Promise((resolve) => { settle = resolve; });
+    return { promise, settle };
+  };
+
+  test('offers no sign-in button while the session is being checked', async () => {
+    const status = later();
+    fetch.mockReturnValueOnce(status.promise);
+
+    render(<App />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Checking your sign-in…');
+    expect(screen.queryByTestId('google-login')).not.toBeInTheDocument();
+    await React.act(async () => status.settle({ ok: false, status: 401 }));
+    expect(screen.getByTestId('google-login')).toBeInTheDocument();
+  });
+
+  test('takes the button away while signing in', async () => {
+    const signIn = later();
+    fetch.mockResolvedValueOnce({ ok: false, status: 401 }).mockReturnValueOnce(signIn.promise);
+    getCameraList.mockResolvedValueOnce({ cameras: ['Front Door'], filters: {} });
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('google-login'));
+
+    expect(screen.getByRole('status')).toHaveTextContent('Signing you in…');
+    expect(screen.queryByTestId('google-login')).not.toBeInTheDocument();
+    await React.act(async () => signIn.settle({ ok: true, json: async () => signedInUser }));
+    expect(screen.getByTestId('timeline')).toBeInTheDocument();
+  });
+
+  test('brings the button back, and says so, when signing in fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    fetch.mockResolvedValueOnce({ ok: false, status: 401 }).mockResolvedValueOnce({ ok: false, status: 500 });
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('google-login'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sign-in didn’t work.');
+    expect(screen.getByTestId('google-login')).toBeInTheDocument();
+    console.error.mockRestore();
+  });
 });

@@ -45,7 +45,7 @@ const SIGNED_OUT = 'signed-out';
 
 // navRef receives { refresh, newer, older, markVideo } for the header and the
 // player; onStatus reports what those controls should show
-const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStatus, onBackToLive }) => {
+const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStatus, onBackToLive, compact, nearby }) => {
     const [events, setEvents] = useState([]);
     const [groupedEvents, setGroupedEvents] = useState([]);
     // Events opened, which are recorded but no longer decide what counts as watched
@@ -337,8 +337,10 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         const panel = scrollPanel();
         if (!panel || panel.scrollTop <= AT_TOP_PX) return;
         const top = panel.getBoundingClientRect().top;
-        const row = [...listRef.current.querySelectorAll('.event-card')]
-            .find(card => card.getBoundingClientRect().bottom > top);
+        // The selected row can be stuck to an edge of the list, so hold another
+        const cards = [...listRef.current.querySelectorAll('.event-card')];
+        const onScreen = (card) => card.getBoundingClientRect().bottom > top;
+        const row = cards.find(card => onScreen(card) && !card.classList.contains('selected')) || cards.find(onScreen);
         if (row) anchorRef.current = { row, top: row.getBoundingClientRect().top };
         setNewCount(count => count + added);
     };
@@ -577,6 +579,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
             newer: () => step(newerItem),
             older: () => step(olderItem),
             markVideo: (clip) => markVideoAsViewed(clip.object_key, new Date(clip.event_ts).toISOString()),
+            showOnlyUnwatched,
         };
     }
 
@@ -590,8 +593,8 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
     }, [selectedMedia]);
 
     useEffect(() => {
-        onStatus?.({ updatedAt, refreshing, hasNewer, hasOlder });
-    }, [updatedAt, refreshing, hasNewer, hasOlder, onStatus]);
+        onStatus?.({ updatedAt, refreshing, hasNewer, hasOlder, onlyUnwatched, seenVideos });
+    }, [updatedAt, refreshing, hasNewer, hasOlder, onlyUnwatched, seenVideos, onStatus]);
 
     let lastDay = null;
 
@@ -627,6 +630,8 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
                             isSelected={key === selectedKey}
                             isSeen={isSeen(item)}
                             seenVideos={seenVideos}
+                            compact={compact}
+                            nearby={key === selectedKey ? nearby : undefined}
                         />
                     </React.Fragment>
                 );
