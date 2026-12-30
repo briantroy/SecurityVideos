@@ -133,13 +133,10 @@ describe('API functions', () => {
 
       const result = await getViewedVideos('test@example.com');
 
-      expect(fetch).toHaveBeenCalledWith(
-        expect.stringContaining('viewed-videos'),
-        expect.objectContaining({
-          method: 'GET',
-          credentials: 'include'
-        })
-      );
+      // fetch is given a URL object, not a string
+      const [url, options] = fetch.mock.calls[0];
+      expect(String(url)).toContain('/viewed-videos/test%40example.com');
+      expect(options).toEqual(expect.objectContaining({ method: 'GET', credentials: 'include' }));
       expect(result).toEqual(mockResponse);
     });
 

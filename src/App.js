@@ -16,6 +16,7 @@ import SessionEnded from './components/SessionEnded';
 import useSensors, { isBatteryLow } from './hooks/useSensors';
 import useLatestFrames from './hooks/useLatestFrames';
 import useSameMoment from './hooks/useSameMoment';
+import useMediaQuery from './hooks/useMediaQuery';
 import { baseScope, groupHasCamera } from './scopes';
 import { getCameraList, saveCameraConfig, onSessionEnded } from './api';
 import { API_HOST } from './api';
@@ -23,11 +24,15 @@ import './App.css';
 
 const GOOGLE_CLIENT_ID = "522648161569-735fsdpk8vf40tl854ktv0kg9629hn8d.apps.googleusercontent.com";
 const GOOGLE_DOMAIN_ALLOWED = "brianandkelly.ws";
+// Give up on the session check after this long and offer to sign in
+const AUTH_CHECK_TIMEOUT_MS = 20000;
 // 'light' or 'dark' when picked by hand; absent means follow the system
 const THEME_KEY = 'theme-choice';
 
 // The width from which App.css keeps the groups and cameras on screen
 const SIDEBAR_QUERY = '(min-width: 1200px) and (min-height: 500px)';
+// A phone held upright, or a window that narrow. App.css has the same query.
+const PHONE_QUERY = '(max-width: 699px) and (min-height: 500px), (max-width: 699px) and (orientation: portrait)';
 
 const systemPrefersDark = () =>
     Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -43,6 +48,11 @@ function App() {
 
     // JWT token is not stored in JS, but we track login state
     const [userToken, setUserToken] = useState(null); // Used only for UI state, not for API calls
+    // What is being waited for before knowing who this is: 'checking' the session
+    // on load, 'signing-in' after Google has answered, or null. There is no
+    // sign-in button meanwhile, to be pressed again.
+    const [authWait, setAuthWait] = useState('checking');
+    const [signInFailed, setSignInFailed] = useState(false);
     const [user, setUser] = useState(() => {
         // Load user data from localStorage on initialization
         const savedUser = localStorage.getItem('user');
@@ -76,6 +86,11 @@ function App() {
     // Pictures are only needed while cameras are being chosen between
     const frames = useLatestFrames(cameras, panel === 'cameras' || Boolean(groupEditor));
     const relatedClips = useSameMoment(selectedMedia);
+    const isPhone = useMediaQuery(PHONE_QUERY);
+    // The event whose nearby cameras were asked for, and where to list them
+    const [nearbyFor, setNearbyFor] = useState(null);
+    const [nearbyHost, setNearbyHost] = useState(null);
+    const nearbyOpen = isPhone && Boolean(selectedMedia) && nearbyFor === selectedMedia && relatedClips.length > 0;
 
     // Dark mode: Apply class to root element and update meta theme-color
     useEffect(() => {
@@ -108,9 +123,11 @@ function App() {
 
     // Check for JWT cookie on app load
     useEffect(() => {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), AUTH_CHECK_TIMEOUT_MS);
         (async () => {
             try {
-                const res = await fetch(`${API_HOST}/auth/status`, { credentials: 'include' });
+                const res = await fetch(`${API_HOST}/auth/status`, { credentials: 'include', signal: controller.signal });
                 if (res.ok) {
                     const data = await res.json();
                     
@@ -136,6 +153,9 @@ function App() {
             } catch {
                 setUserToken(null);
                 localStorage.removeItem('user');
+            } finally {
+                clearTimeout(timeout);
+                setAuthWait(null);
             }
         })();
     }, []);
@@ -143,6 +163,8 @@ function App() {
     // Handle successful Google sign-in
     const handleLoginSuccess = async (credentialResponse) => {
         // Send Google credential to backend to set httpOnly JWT cookie
+        setSignInFailed(false);
+        setAuthWait('signing-in');
         try {
             const res = await fetch(`${API_HOST}/auth/google`, {
                 method: 'POST',
@@ -170,12 +192,16 @@ function App() {
             setUserToken('jwt-set'); // Just to trigger UI state
         } catch (err) {
             console.error('Login failed:', err);
+            setSignInFailed(true);
+        } finally {
+            setAuthWait(null);
         }
     };
 
     // Handle Google sign-in failure
     const handleLoginError = () => {
         console.error("Login Failed");
+        setSignInFailed(true);
     };
 
     // Handle user sign-out
@@ -327,6 +353,18 @@ function App() {
         }
     };
 
+    if (!userToken && authWait) {
+        return (
+            <div className="login-container">
+                <h2>Security Camera Viewer</h2>
+                <div className="login-wait" role="status">
+                    <span className="spinner" aria-hidden="true" />
+                    <p>{authWait === 'signing-in' ? 'Signing you in…' : 'Checking your sign-in…'}</p>
+                </div>
+            </div>
+        );
+    }
+
     if (!userToken) {
         return (
             <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID} 
@@ -337,6 +375,7 @@ function App() {
                 <div className="login-container">
                     <h2>Security Camera Viewer</h2>
                     <p>Please sign in to continue.</p>
+                    {signInFailed && <p className="login-error" role="alert">Sign-in didn’t work. Please try again.</p>}
                     <GoogleLogin
                         hosted_domain={GOOGLE_DOMAIN_ALLOWED}
                         onSuccess={handleLoginSuccess}
@@ -388,6 +427,9 @@ function App() {
                     updatedAt={listStatus.updatedAt}
                     refreshing={listStatus.refreshing}
                     onRefresh={() => listNav.current.refresh?.()}
+                    compact={isPhone}
+                    onlyUnwatched={listStatus.onlyUnwatched}
+                    onToggleUnwatched={() => listNav.current.showOnlyUnwatched?.(!listStatus.onlyUnwatched)}
                     onOpenViews={() => setPanel('cameras')}
                     onGoToTime={() => setPanel('goto')}
                     onOpenAccount={() => setPanel('account')}
@@ -403,9 +445,14 @@ function App() {
                         onRelatedPlay={(clip) => listNav.current.markVideo?.(clip)}
                         keysEnabled={!panel && !sensorCamera && !groupEditor && !sessionEnded}
                         paused={panel === 'cameras' || panel === 'manage'}
+                        compact={isPhone}
+                        seenVideos={listStatus.seenVideos}
+                        nearbyOpen={nearbyOpen}
+                        nearbyHost={nearbyHost}
+                        onCloseNearby={() => setNearbyFor(null)}
                     />
                 </main>
-                <section className="timeline-panel" aria-label="Events">
+                <section className={nearbyOpen ? 'timeline-panel covered' : 'timeline-panel'} aria-label="Events">
                     {(temperature || battery) && (
                         <button
                             type="button"
@@ -430,8 +477,11 @@ function App() {
                         navRef={listNav}
                         onStatus={setListStatus}
                         onBackToLive={backToLive}
+                        compact={isPhone}
+                        nearby={isPhone ? { count: relatedClips.length, onOpen: () => setNearbyFor(selectedMedia) } : undefined}
                     />
                 </section>
+                {isPhone && <div className="nearby-host" ref={setNearbyHost} />}
             </div>
             {panel === 'cameras' && (
                 <CamerasScreen

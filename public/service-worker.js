@@ -1,4 +1,4 @@
-const CACHE_NAME = 'security-videos-cache-v27'; // Increment this on each deployment - v14: dark mode support
+const CACHE_NAME = 'security-videos-cache-v28'; // Increment this on each deployment - v14: dark mode support
 const urlsToCache = [
   '/',
   '/index.html',

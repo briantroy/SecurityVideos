@@ -10,7 +10,10 @@ const ago = (time) => {
 };
 
 // Name of the current view, how fresh it is, and the actions that go with it
-function ViewHeader({ scope, updatedAt, refreshing, onRefresh, onOpenViews, onGoToTime, onOpenAccount, user }) {
+function ViewHeader({
+    scope, updatedAt, refreshing, onRefresh, onOpenViews, onGoToTime, onOpenAccount, user,
+    compact, onlyUnwatched, onToggleUnwatched,
+}) {
     const [, setTick] = useState(0);
     useEffect(() => {
         const timer = setInterval(() => setTick(n => n + 1), 30000);
@@ -28,11 +31,16 @@ function ViewHeader({ scope, updatedAt, refreshing, onRefresh, onOpenViews, onGo
             <div className="view-heading">
                 <h1>
                     <button type="button" className="view-title" onClick={onOpenViews}>
-                        {scopeName(scope)}<span className="caret" aria-hidden="true"> ▾</span>
+                        <span className="view-title-name">{scopeName(scope)}</span><span className="caret" aria-hidden="true"> ▾</span>
                     </button>
                 </h1>
-                <span className="view-subtitle">{status}</span>
+                {!compact && <span className="view-subtitle">{status}</span>}
             </div>
+            {compact && (
+                <button type="button" className="unwatched-chip" aria-pressed={Boolean(onlyUnwatched)} onClick={onToggleUnwatched}>
+                    <span>Unwatched</span>
+                </button>
+            )}
             {!searching && (
                 <button type="button" className={`icon-button refresh-button${refreshing ? ' spinning' : ''}`} aria-label="Get new events" onClick={onRefresh} disabled={refreshing}>
                     <RefreshIcon />

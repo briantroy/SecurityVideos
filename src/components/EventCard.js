@@ -6,8 +6,13 @@ const VIEW_LABELS = {
     'fully-viewed': 'Watched',
 };
 
-// One row of the event list: thumbnail, camera, time, and a dot while unwatched
-const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, seenVideos = [] }) => {
+// Camera names a narrow row has room for before it counts the rest
+const COMPACT_NAMES = 2;
+
+// One row of the event list: thumbnail, camera, time, and a dot while unwatched.
+// compact: a phone held upright, where the row also says how many clips it has
+// and offers the clips from nearby cameras: nearby is { count, onOpen }.
+const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, seenVideos = [], compact = false, nearby }) => {
     const firstEvent = eventGroup[0];
     const eventDate = new Date(firstEvent.event_ts);
     const uniqueCameras = Array.from(new Set(eventGroup.map(e => e.camera_name))).filter(Boolean);
@@ -33,7 +38,11 @@ const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, seenV
         return 'partially-viewed';
     };
 
-    return (
+    const shownCameras = compact ? uniqueCameras.slice(0, COMPACT_NAMES) : uniqueCameras;
+    const unshown = uniqueCameras.length - shownCameras.length;
+    const clipCount = `${eventGroup.length} ${eventGroup.length === 1 ? 'clip' : 'clips'}`;
+
+    const card = (
         <button
             type="button"
             className={cardClassName}
@@ -46,11 +55,11 @@ const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, seenV
                 ) : (
                     <span className="no-thumbnail">No Thumbnail</span>
                 )}
-                {badge && <span className="video-count-badge">{badge}</span>}
+                {!compact && badge && <span className="video-count-badge">{badge}</span>}
             </span>
             <span className="event-card-body">
                 <span className="event-card-cameras">
-                    {uniqueCameras.map((name) => {
+                    {shownCameras.map((name) => {
                         const viewStatus = getCameraViewStatus(name);
                         return (
                             <span key={name} className={`camera-chip camera-chip--${viewStatus}`} title={VIEW_LABELS[viewStatus]}>
@@ -58,6 +67,7 @@ const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, seenV
                             </span>
                         );
                     })}
+                    {unshown > 0 && <span className="more-cameras"> +{unshown}</span>}
                 </span>
                 <span className="event-card-details">
                     {firstEvent.event_type && (
@@ -69,12 +79,29 @@ const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, seenV
                     <span className="timestamp" title={eventDate.toLocaleString()}>
                         {eventDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                     </span>
+                    {compact && <span> · {clipCount}</span>}
                 </span>
             </span>
             <span className="unwatched-dot">
                 {!isSeen && <span className="visually-hidden">Not watched</span>}
             </span>
         </button>
+    );
+
+    if (!compact) return card;
+
+    // The second button sits beside the row's own, as buttons cannot be nested
+    return (
+        <div className={['event-row', isSelected && 'selected', !isSeen && 'unwatched'].filter(Boolean).join(' ')}>
+            {card}
+            {nearby?.count > 0 && (
+                <button type="button" className="nearby-button" onClick={nearby.onOpen}
+                    aria-label={`Show ${nearby.count} ${nearby.count === 1 ? 'clip' : 'clips'} from nearby cameras`}>
+                    +{nearby.count} nearby
+                </button>
+            )}
+            <span className="row-dot" aria-hidden="true" />
+        </div>
     );
 };
 
