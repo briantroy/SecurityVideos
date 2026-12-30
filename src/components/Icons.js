@@ -13,6 +13,7 @@ export const ClockIcon = (props) => <Icon {...props}><circle cx="12" cy="12" r="
 export const RefreshIcon = (props) => <Icon {...props}><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></Icon>;
 export const UpIcon = (props) => <Icon {...props}><path d="M6 15l6-6 6 6" /></Icon>;
 export const DownIcon = (props) => <Icon {...props}><path d="M6 9l6 6 6-6" /></Icon>;
+export const ShareIcon = (props) => <Icon {...props}><path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1" /></Icon>;
 // Three bars when the battery is fine, one when it is low
 export const BatteryIcon = ({ low, ...props }) => (
     <Icon {...props}>
