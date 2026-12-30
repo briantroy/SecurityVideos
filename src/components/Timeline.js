@@ -48,7 +48,8 @@ const SIGNED_OUT = 'signed-out';
 const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStatus, onBackToLive }) => {
     const [events, setEvents] = useState([]);
     const [groupedEvents, setGroupedEvents] = useState([]);
-    const [seenGroups, setSeenGroups] = useState(() => {
+    // Events opened, which are recorded but no longer decide what counts as watched
+    const [, setSeenGroups] = useState(() => {
         const saved = localStorage.getItem('viewedEvents');
         return saved ? JSON.parse(saved) : [];
     });
@@ -541,11 +542,8 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         return list;
     })();
 
-    // For 'latest' (ungrouped) watched means every video was; elsewhere the event was opened
-    const groupingScope = isSearch(scope) ? localStorage.getItem('lastNonSearchScope') || 'latest' : scope;
-    const isSeen = ({ key, group }) => (groupingScope === 'latest'
-        ? group.every(event => seenVideos.includes(event.object_key))
-        : seenGroups.includes(key));
+    // An event is watched once every video in it has been
+    const isSeen = ({ group }) => group.every(event => seenVideos.includes(event.object_key));
 
     if (onlyUnwatched) {
         renderList.filter(item => !isSeen(item)).forEach(item => keptRef.current.add(item.key));

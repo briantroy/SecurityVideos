@@ -6,6 +6,14 @@ export const isSearch = (scope) => scope.startsWith('search:');
 export const baseScope = (scope) =>
     isSearch(scope) ? localStorage.getItem('lastNonSearchScope') || 'latest' : scope;
 
+// Whether a camera belongs to a saved group, by the same rules as the server
+export const groupHasCamera = ({ operator, value }, camera = '') => {
+    if (operator === 'in') return value.includes(camera);
+    if (operator === 'contains') return camera.includes(value);
+    if (operator === 'not_contains') return !camera.includes(value);
+    return true; // the server does not filter on a rule it does not know
+};
+
 export const scopeName = (scope) => {
     const base = baseScope(scope);
     if (base === 'latest') return 'All cameras';

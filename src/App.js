@@ -16,7 +16,7 @@ import SessionEnded from './components/SessionEnded';
 import useSensors, { isBatteryLow } from './hooks/useSensors';
 import useLatestFrames from './hooks/useLatestFrames';
 import useSameMoment from './hooks/useSameMoment';
-import { baseScope } from './scopes';
+import { baseScope, groupHasCamera } from './scopes';
 import { getCameraList, saveCameraConfig, onSessionEnded } from './api';
 import { API_HOST } from './api';
 import './App.css';
@@ -352,12 +352,13 @@ function App() {
     const viewedCamera = baseScope(currentScope);
     const temperature = temperatures[viewedCamera];
     const battery = batteries[viewedCamera];
+    // In a group view, the player shows the group's cameras ahead of the rest
+    const viewedGroup = viewedCamera.startsWith('filter:') ? filters[viewedCamera.slice('filter:'.length)] : undefined;
 
     return (
         <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
             <div className="shell">
                 <Sidebar
-                    user={user}
                     cameras={cameras}
                     filters={filters}
                     filterOrder={filterOrder}
@@ -370,6 +371,8 @@ function App() {
                     batteries={batteries}
                     onOpenSensors={setSensorCamera}
                     onOpenAccount={() => setPanel('account')}
+                    theme={theme}
+                    onSelectTheme={selectTheme}
                     isOpen={panel === 'manage'}
                     onClose={() => setPanel('cameras')}
                 />
@@ -395,6 +398,7 @@ function App() {
                         onNewer={listStatus.hasNewer ? () => listNav.current.newer() : undefined}
                         onOlder={listStatus.hasOlder ? () => listNav.current.older() : undefined}
                         related={relatedClips}
+                        inGroup={viewedGroup && ((camera) => groupHasCamera(viewedGroup, camera))}
                         onRelatedPlay={(clip) => listNav.current.markVideo?.(clip)}
                         keysEnabled={!panel && !sensorCamera && !groupEditor && !sessionEnded}
                         paused={panel === 'cameras' || panel === 'manage'}

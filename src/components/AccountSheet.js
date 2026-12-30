@@ -1,7 +1,7 @@
 import React from 'react';
 import Avatar from './Avatar';
 
-const THEMES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
+export const THEMES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 
 function AccountSheet({ user, theme, onSelectTheme, onSignOut }) {
     return (

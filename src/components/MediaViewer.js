@@ -8,8 +8,9 @@ const MUTE_KEY = 'mediaViewerMuted';
 const NO_CLIPS = [];
 
 // related: videos from other cameras recorded around the same time
+// inGroup: in a group view, says whether a camera belongs to the group
 const MediaViewer = ({
-    event: eventGroup, related = NO_CLIPS, onNewer, onOlder, onRelatedPlay,
+    event: eventGroup, related = NO_CLIPS, inGroup, onNewer, onOlder, onRelatedPlay,
     keysEnabled = true, paused = false,
 }) => {
     // The clip picked within an event. A new event starts at its first clip.
@@ -29,7 +30,11 @@ const MediaViewer = ({
     });
 
     const own = Array.isArray(eventGroup) ? eventGroup : NO_CLIPS;
-    const clips = own.length ? [...own, ...related] : NO_CLIPS;
+    // The group's cameras come before the rest
+    const mates = inGroup ? related.filter(clip => inGroup(clip.camera_name)) : NO_CLIPS;
+    const others = inGroup ? related.filter(clip => !inGroup(clip.camera_name)) : related;
+    const clips = own.length ? [...own, ...mates, ...others] : NO_CLIPS;
+    const firstOther = own.length + mates.length;
     const pickedIndex = picked.group === eventGroup ? clips.findIndex(clip => clip.object_key === picked.key) : -1;
     const currentIndex = Math.max(pickedIndex, 0);
     const currentEvent = clips[currentIndex];
@@ -168,6 +173,22 @@ const MediaViewer = ({
         if (index >= own.length) return `Same moment: ${camera}`;
         return own.length > 1 ? `Clip ${index + 1} of ${own.length}: ${camera}` : `This event: ${camera}`;
     };
+    const rowName = inGroup ? 'In this group' : 'This event';
+
+    const clipButton = (clip, index) => (
+        <button
+            key={clip.object_key}
+            type="button"
+            className={index < own.length ? 'clip' : 'clip related'}
+            aria-pressed={index === currentIndex}
+            aria-label={clipLabel(clip, index)}
+            title={clip.camera_name}
+            onClick={() => showClip(clip)}
+        >
+            <span className="clip-picture">{clip.thumbnail_uri ? <img src={clip.thumbnail_uri} alt="" /> : index + 1}</span>
+            <span className="clip-name">{clip.camera_name}</span>
+        </button>
+    );
 
     return (
         <div className="media-viewer">
@@ -210,21 +231,18 @@ const MediaViewer = ({
                 </div>
                 {/* Always here, so the row keeps its shape when other cameras are found */}
                 <div className="media-clips" ref={clipsRef} role={clips.length > 1 ? 'group' : undefined} aria-label={clips.length > 1 ? 'Clips and cameras' : undefined}>
-                    {clips.length > 1 && related.length > 0 && <h3>Same moment, other cameras (within 2 minutes)</h3>}
-                    {clips.length > 1 && clips.map((clip, index) => (
-                        <button
-                            key={clip.object_key}
-                            type="button"
-                            className={index < own.length ? 'clip' : 'clip related'}
-                            aria-pressed={index === currentIndex}
-                            aria-label={clipLabel(clip, index)}
-                            title={clip.camera_name}
-                            onClick={() => showClip(clip)}
-                        >
-                            <span className="clip-picture">{clip.thumbnail_uri ? <img src={clip.thumbnail_uri} alt="" /> : index + 1}</span>
-                            <span className="clip-name">{clip.camera_name}</span>
-                        </button>
-                    ))}
+                    {clips.length > 1 && (
+                        <div className={related.length > 0 ? 'clip-row labelled' : 'clip-row'} role="group" aria-label={rowName}>
+                            {related.length > 0 && <h3>{rowName}</h3>}
+                            {clips.slice(0, firstOther).map(clipButton)}
+                        </div>
+                    )}
+                    {clips.length > 1 && others.length > 0 && (
+                        <div className="clip-row others labelled" role="group" aria-label="Other cameras">
+                            <h3>Other cameras (within 2 minutes)</h3>
+                            {others.map((clip, index) => clipButton(clip, firstOther + index))}
+                        </div>
+                    )}
                 </div>
                 <div className="media-step">
                     <button type="button" className="step-button" aria-label="Newer event" disabled={!onNewer} onClick={onNewer}>

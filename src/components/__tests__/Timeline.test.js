@@ -14,11 +14,11 @@ const video = (n, camera) => ({ object_key: `v${n}`, camera_name: camera, event_
 const items = [video(1, 'One'), video(2, 'Two'), video(3, 'Three'), video(4, 'Four')];
 
 const nav = { current: {} };
-function Harness() {
+function Harness({ scope = 'latest' }) {
   const [selected, setSelected] = useState(null);
   return (
     <div className="timeline-panel">
-      <Timeline scope="latest" selectedMedia={selected} setSelectedMedia={setSelected} user={null} navRef={nav} onBackToLive={() => {}} />
+      <Timeline scope={scope} selectedMedia={selected} setSelectedMedia={setSelected} user={null} navRef={nav} onBackToLive={() => {}} />
     </div>
   );
 }
@@ -116,5 +116,39 @@ describe('Timeline', () => {
 
     expect(rows()[0]).toBe('Five');
     expect(screen.queryByRole('button', { name: /new event/ })).not.toBeInTheDocument();
+  });
+
+  describe('in a group, where an event has several videos', () => {
+    // Two cameras within a minute of each other make one event
+    const event = [
+      { ...video(1, 'Porch'), event_ts: now - 600000 },
+      { ...video(2, 'Door'), event_ts: now - 620000 },
+    ];
+    const loadGroup = async (watched) => {
+      localStorage.setItem('viewedVideos', JSON.stringify(watched));
+      getEvents.mockResolvedValue({ Items: event, LastEvaluatedKey: null });
+      render(<Harness scope="filter:Front" />);
+      await screen.findByText('Porch');
+      await React.act(async () => {});
+    };
+
+    test('it is not watched while any one of them is not', async () => {
+      await loadGroup(['v2']);
+
+      // Opening it is not enough: the player records each video as it is shown
+      fireEvent.click(screen.getByRole('button', { name: /Porch/ }));
+      onlyUnwatched();
+
+      expect(document.querySelectorAll('.event-card')).toHaveLength(1);
+      expect(document.querySelector('.event-card')).toHaveTextContent('Not watched');
+    });
+
+    test('it is watched once all of them are', async () => {
+      await loadGroup(['v1', 'v2']);
+      onlyUnwatched();
+
+      expect(document.querySelectorAll('.event-card')).toHaveLength(0);
+      expect(screen.getByText('Nothing unwatched')).toBeInTheDocument();
+    });
   });
 });
