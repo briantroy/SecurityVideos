@@ -1,7 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import MediaViewer from '../MediaViewer';
-import { dayAndTime } from '../../timeLabels';
 
 const mockEventGroup = [
   {
@@ -37,7 +36,8 @@ describe('MediaViewer', () => {
   });
 
   const playing = (container) => container.querySelector('video').getAttribute('src');
-  const title = (container) => container.querySelector('.media-camera').textContent;
+  const tile = (name) => screen.getByRole('button', { name });
+  const tiles = (root) => [...root.querySelectorAll('.strip-clip .strip-name')].map(name => name.textContent);
   const otherCamera = {
     object_key: 'video-9',
     event_ts: Date.now() + 5000,
@@ -62,7 +62,6 @@ describe('MediaViewer', () => {
     const video = container.querySelector('video');
     expect(video).toBeInTheDocument();
     expect(video).toHaveAttribute('src', 'https://example.com/video1.mp4');
-    expect(video).toHaveAttribute('controls');
   });
 
   test('displays image for non-video events', () => {
@@ -73,37 +72,37 @@ describe('MediaViewer', () => {
     expect(image).toHaveAttribute('src', 'https://example.com/image1.jpg');
   });
 
-  test('shows camera name and timestamp', () => {
+  test('shows the clips of the event under the video, saying how many', () => {
     const { container } = render(<MediaViewer event={mockEventGroup} />);
 
-    expect(title(container)).toBe('Front Door');
-    expect(screen.getByText(dayAndTime(mockEventGroup[0].event_ts))).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'This event · 2 clips' })).toBeInTheDocument();
+    expect(tiles(container)).toEqual(['Front Door', 'Back Yard']);
+    expect(tile(/^Clip 1 of 2: Front Door at /)).toHaveAttribute('aria-pressed', 'true');
+    expect(tile(/^Clip 2 of 2: Back Yard at /)).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: /Newer|Older/ })).not.toBeInTheDocument();
   });
 
-  test('offers each clip of a multi-clip event', () => {
-    render(<MediaViewer event={mockEventGroup} />);
+  test('has the clip even for an event of one', () => {
+    const { container } = render(<MediaViewer event={[mockEventGroup[0]]} />);
 
-    expect(screen.getByRole('button', { name: 'Clip 1 of 2: Front Door' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Clip 2 of 2: Back Yard' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('heading', { name: 'This event · 1 clip' })).toBeInTheDocument();
+    expect(tiles(container)).toEqual(['Front Door']);
   });
 
-  test('does not offer clips for a single event', () => {
-    render(<MediaViewer event={[mockEventGroup[0]]} />);
-    expect(screen.queryByRole('button', { name: /Clip/ })).not.toBeInTheDocument();
-  });
+  test('plays the clip that is picked, and ticks the watched ones', () => {
+    const { container } = render(<MediaViewer event={mockEventGroup} seenVideos={['video-1']} />);
+    expect(tile(/^Clip 1 of 2: .*, watched$/)).toBeInTheDocument();
 
-  test('plays the clip that is picked', () => {
-    const { container } = render(<MediaViewer event={mockEventGroup} />);
+    fireEvent.click(tile(/^Clip 2 of 2: Back Yard/));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clip 2 of 2: Back Yard' }));
-
-    expect(title(container)).toBe('Back Yard');
     expect(playing(container)).toBe('https://example.com/video2.mp4');
+    expect(tile(/^Clip 2 of 2: Back Yard/)).toHaveAttribute('aria-pressed', 'true');
+    expect(container.querySelectorAll('.strip-seen')).toHaveLength(1);
   });
 
   test('a new event starts at its first clip', () => {
     const { container, rerender } = render(<MediaViewer event={mockEventGroup} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Clip 2 of 2: Back Yard' }));
+    fireEvent.click(tile(/^Clip 2 of 2: Back Yard/));
 
     rerender(<MediaViewer event={[...mockEventGroup]} />);
 
@@ -125,13 +124,13 @@ describe('MediaViewer', () => {
     const markVideoAsViewed = jest.fn();
     const group = [mockEventGroup[0]];
     Object.assign(group, { onPlay, markVideoAsViewed });
-    const { container } = render(<MediaViewer event={group} related={[otherCamera]} onRelatedPlay={onRelatedPlay} />);
+    const { container } = render(<MediaViewer event={group} related={[otherCamera]} beside nearbyOpen onRelatedPlay={onRelatedPlay} />);
     markVideoAsViewed.mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Same moment: Driveway' }));
+    fireEvent.click(tile(/^Driveway at /));
     fireEvent.play(container.querySelector('video'));
 
-    expect(title(container)).toBe('Driveway');
+    expect(playing(container)).toBe(otherCamera.uri);
     expect(onRelatedPlay).toHaveBeenCalledWith(otherCamera);
     expect(onPlay).not.toHaveBeenCalled();
     expect(markVideoAsViewed).not.toHaveBeenCalled();
@@ -165,15 +164,6 @@ describe('MediaViewer', () => {
     expect(onOlder).not.toHaveBeenCalled();
   });
 
-  test('steps to newer and older events, and disables a direction with nowhere to go', () => {
-    const onOlder = jest.fn();
-    render(<MediaViewer event={mockEventGroup} onOlder={onOlder} />);
-
-    expect(screen.getByRole('button', { name: 'Newer event' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Older event' }));
-    expect(onOlder).toHaveBeenCalled();
-  });
-
   test('reports the clip that is played', () => {
     const onPlay = jest.fn();
     const group = [...mockEventGroup];
@@ -205,11 +195,10 @@ describe('MediaViewer', () => {
     expect(video).toHaveAttribute('autoPlay');
   });
 
-  test('renders video controls correctly', () => {
+  test('plays inline, loading only what it needs to start', () => {
     const { container } = render(<MediaViewer event={mockEventGroup} />);
 
     const video = container.querySelector('video');
-    expect(video).toHaveAttribute('controls');
     expect(video).toHaveAttribute('preload', 'metadata');
     expect(video).toHaveAttribute('playsInline');
   });
@@ -222,7 +211,7 @@ describe('MediaViewer', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent('It may have moved to offline storage.');
     expect(container.querySelector('video')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Older event' }));
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
     expect(onOlder).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -233,96 +222,76 @@ describe('MediaViewer', () => {
     const { container } = render(<MediaViewer event={mockEventGroup} />);
     fireEvent.error(container.querySelector('video'));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clip 2 of 2: Back Yard' }));
+    fireEvent.click(tile(/^Clip 2 of 2: Back Yard/));
 
     expect(playing(container)).toBe('https://example.com/video2.mp4');
   });
 
-  describe('clips from the same moment', () => {
-    const clip = (key, camera) => ({ ...otherCamera, object_key: key, camera_name: camera, uri: `https://example.com/${key}.mp4` });
-    const related = [clip('garage', 'Garage'), clip('drive', 'Driveway')];
-    const names = (row) => [...screen.getByRole('group', { name: row }).querySelectorAll('.clip-name')].map(n => n.textContent);
-    const inGroup = (camera) => camera !== 'Garage';
+  describe('video controls, which cover the start of a clip', () => {
+    const picked = () => Object.assign([...mockEventGroup], { autoplay: true });
+    const video = (container) => container.querySelector('video');
+    // jsdom does not play anything, so say whether this one is playing
+    const playingNow = (element, playing = true) => Object.defineProperty(element, 'paused', { configurable: true, value: !playing });
+    const bare = (container) => expect(video(container)).not.toHaveAttribute('controls');
 
-    test('puts the cameras of the group being viewed first, and the others below', () => {
-      const { container } = render(<MediaViewer event={mockEventGroup} related={related} inGroup={inGroup} />);
+    test('never come up by themselves', () => {
+      const { container } = render(<MediaViewer event={mockEventGroup} />);
+      bare(container);
 
-      expect(names('In this group')).toEqual(['Front Door', 'Back Yard', 'Driveway']);
-      expect(names('Other cameras')).toEqual(['Garage']);
-
-      // The keys step through them in the order shown
-      for (const expected of ['video2', 'drive', 'garage']) {
-        fireEvent.keyDown(document, { key: ']' });
-        expect(playing(container)).toBe(`https://example.com/${expected}.mp4`);
+      for (const happens of ['play', 'pause', 'pointerMove', 'mouseOver']) {
+        fireEvent[happens](video(container));
+        bare(container);
       }
     });
 
-    test('keeps the event apart from the other cameras outside a group', () => {
-      render(<MediaViewer event={mockEventGroup} related={related} />);
+    test('come up for a tap on a playing video, and the next clip starts without them', () => {
+      const { container } = render(<MediaViewer event={picked()} />);
+      bare(container);
 
-      expect(names('This event')).toEqual(['Front Door', 'Back Yard']);
-      expect(names('Other cameras')).toEqual(['Garage', 'Driveway']);
+      playingNow(video(container));
+      fireEvent.click(video(container));
+      expect(video(container)).toHaveAttribute('controls');
+
+      fireEvent.click(tile(/^Clip 2 of 2/));
+      bare(container);
+      fireEvent.click(tile(/^Clip 1 of 2/));
+      bare(container);
     });
 
-    test('has one row when every camera is in the group', () => {
-      render(<MediaViewer event={mockEventGroup} related={related} inGroup={() => true} />);
+    test('are not brought up by a tap on a video that is not playing, which starts it', () => {
+      const { container } = render(<MediaViewer event={mockEventGroup} />);
+      window.HTMLMediaElement.prototype.play.mockClear();
 
-      expect(names('In this group')).toEqual(['Front Door', 'Back Yard', 'Garage', 'Driveway']);
-      expect(screen.queryByRole('group', { name: 'Other cameras' })).not.toBeInTheDocument();
-    });
-  });
+      fireEvent.click(video(container));
 
-  describe('other cameras on a small screen', () => {
-    const porch = { ...otherCamera, object_key: 'porch', camera_name: 'Porch', uri: 'https://example.com/porch.mp4' };
-    const toggle = () => screen.getByRole('button', { name: /other camera/ });
-    const strip = (container) => container.querySelector('.media-clips');
-
-    test('are counted on a button, and kept away until asked for', () => {
-      const { container } = render(<MediaViewer event={mockEventGroup} related={[otherCamera, porch]} />);
-
-      expect(toggle()).toHaveAccessibleName('Show 2 other cameras');
-      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-      expect(strip(container)).not.toHaveClass('show-others');
-
-      fireEvent.click(toggle());
-      expect(toggle()).toHaveAccessibleName('Hide 2 other cameras');
-      expect(strip(container)).toHaveClass('show-others');
+      expect(window.HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+      bare(container);
     });
 
-    test('have no button when there are none', () => {
-      render(<MediaViewer event={mockEventGroup} />);
-      expect(screen.queryByRole('button', { name: /other camera/ })).not.toBeInTheDocument();
+    test('are put away when the clip ends', () => {
+      const { container } = render(<MediaViewer event={[mockEventGroup[0]]} />);
+      playingNow(video(container));
+      fireEvent.click(video(container));
+
+      fireEvent.ended(video(container));
+
+      bare(container);
     });
 
-    test('are put away again for the next event', () => {
-      const { container, rerender } = render(<MediaViewer event={mockEventGroup} related={[porch]} />);
-      fireEvent.click(toggle());
-      rerender(<MediaViewer event={[...mockEventGroup]} related={[porch]} />);
-      expect(strip(container)).not.toHaveClass('show-others');
-    });
+    test('leave the thumbnail to show what is waiting to be played', () => {
+      const clip = { ...mockEventGroup[0], thumbnail_uri: 'https://example.com/thumb1.jpg' };
+      const { container } = render(<MediaViewer event={[clip]} />);
 
-    test('putting them away while one plays goes back to the event', () => {
-      const { container } = render(<MediaViewer event={mockEventGroup} related={[porch]} />);
-      fireEvent.click(toggle());
-      fireEvent.click(screen.getByRole('button', { name: 'Same moment: Porch' }));
-      expect(playing(container)).toBe(porch.uri);
-
-      fireEvent.click(toggle());
-      expect(playing(container)).toBe(mockEventGroup[0].uri);
-      expect(strip(container)).not.toHaveClass('show-others');
-    });
-
-    test('a single clip of the event is marked as not worth a row by itself', () => {
-      const { container } = render(<MediaViewer event={[mockEventGroup[0]]} related={[porch]} />);
-      expect(container.querySelector('.clip-row')).toHaveClass('solo');
+      expect(video(container)).toHaveAttribute('poster', clip.thumbnail_uri);
     });
   });
 
-  describe('on a phone held upright', () => {
-    const nearbyClip = { ...otherCamera, object_key: 'video-7', camera_name: 'Porch', uri: 'https://example.com/video7.mp4' };
-    const inGroup = (camera) => camera !== 'Porch';
-    const tiles = (root) => [...root.querySelectorAll('.strip-clip .strip-name')].map(name => name.textContent);
-    const tile = (name) => screen.getByRole('button', { name });
+  describe('other cameras from the same moment', () => {
+    const clip = (key, camera) => ({ ...otherCamera, object_key: key, camera_name: camera, uri: `https://example.com/${key}.mp4` });
+    const related = [clip('garage', 'Garage'), clip('drive', 'Driveway')];
+    const inGroup = (camera) => camera !== 'Garage';
+    const headings = (root) => [...root.querySelectorAll('h3')].map(heading => heading.textContent);
+
     let host;
     beforeEach(() => {
       host = document.createElement('div');
@@ -330,50 +299,40 @@ describe('MediaViewer', () => {
     });
     afterEach(() => host.remove());
 
-    const show = (props) => render(
-      <MediaViewer compact event={mockEventGroup} related={[otherCamera, nearbyClip]} inGroup={inGroup} nearbyHost={host} {...props} />
+    // Where the list has the button, the player draws them into nearbyHost
+    const overList = (props) => render(
+      <MediaViewer event={mockEventGroup} related={related} inGroup={inGroup} nearbyHost={host} {...props} />
     );
 
-    test('shows the video and the clips of the event, with no title or arrows', () => {
-      const { container } = show();
+    test('are not mixed with the clips of the event', () => {
+      const { container } = overList();
 
       expect(tiles(container)).toEqual(['Front Door', 'Back Yard']);
-      expect(container.querySelector('.media-camera')).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Newer event' })).not.toBeInTheDocument();
       expect(host).toBeEmptyDOMElement();
+      expect(screen.queryByRole('button', { name: /nearby|other cameras/ })).not.toBeInTheDocument();
     });
 
-    test('has the strip even for an event of one clip', () => {
-      const { container } = show({ event: mockEventGroup.slice(0, 1) });
+    test('are listed when asked for, as not part of the event, the group first', () => {
+      overList({ nearbyOpen: true });
 
-      expect(tiles(container)).toEqual(['Front Door']);
+      expect(host.querySelector('h2')).toHaveTextContent(/^Not part of this event other cameras within 2 minutes of /);
+      expect(headings(host)).toEqual(['In this group', 'Other cameras']);
+      expect(tiles(host)).toEqual(['Driveway', 'Garage']);
     });
 
-    test('switches clip from the strip and ticks the watched ones', () => {
-      const { container } = show({ seenVideos: ['video-1'] });
+    test('are all other cameras outside a group', () => {
+      overList({ nearbyOpen: true, inGroup: undefined });
 
-      expect(tile(/^Clip 1 of 2: Front Door .*, watched$/)).toHaveAttribute('aria-pressed', 'true');
-      fireEvent.click(tile(/^Clip 2 of 2: Back Yard/));
-
-      expect(playing(container)).toBe('https://example.com/video2.mp4');
-      expect(tile(/^Clip 2 of 2: Back Yard/)).toHaveAttribute('aria-pressed', 'true');
-      expect(container.querySelectorAll('.strip-seen')).toHaveLength(1);
+      expect(headings(host)).toEqual(['Other cameras']);
+      expect(tiles(host)).toEqual(['Garage', 'Driveway']);
     });
 
-    test('lists the nearby cameras apart, the group first', () => {
-      show({ nearbyOpen: true });
-
-      const headings = [...host.querySelectorAll('h3')].map(heading => heading.textContent);
-      expect(headings).toEqual(['In this group', 'Other cameras']);
-      expect(tiles(host)).toEqual(['Driveway', 'Porch']);
-    });
-
-    test('plays a nearby clip, and closing goes back to the clip left behind', () => {
+    test('closing goes back to the clip of the event left behind', () => {
       const onCloseNearby = jest.fn();
-      const { container } = show({ nearbyOpen: true, onCloseNearby });
+      const { container } = overList({ nearbyOpen: true, onCloseNearby });
       fireEvent.click(tile(/^Clip 2 of 2: Back Yard/));
-      fireEvent.click(tile(/^Porch at/));
-      expect(playing(container)).toBe('https://example.com/video7.mp4');
+      fireEvent.click(tile(/^Garage at /));
+      expect(playing(container)).toBe(related[0].uri);
       expect(container.querySelector('.strip-clip[aria-pressed="true"]')).toBeNull();
 
       fireEvent.click(tile('Close ✕'));
@@ -382,13 +341,49 @@ describe('MediaViewer', () => {
       expect(playing(container)).toBe('https://example.com/video2.mp4');
     });
 
-    test('closes the nearby cameras with Escape', () => {
+    test('closes with Escape', () => {
       const onCloseNearby = jest.fn();
-      show({ nearbyOpen: true, onCloseNearby });
+      overList({ nearbyOpen: true, onCloseNearby });
 
       fireEvent.keyDown(document.body, { key: 'Escape' });
 
       expect(onCloseNearby).toHaveBeenCalled();
+    });
+
+    test('the bracket keys step through the clips of the event only', () => {
+      const { container } = overList({ nearbyOpen: true });
+
+      fireEvent.keyDown(document.body, { key: ']' });
+      fireEvent.keyDown(document.body, { key: ']' });
+      expect(playing(container)).toBe('https://example.com/video2.mp4');
+
+      fireEvent.click(tile(/^Garage at /));
+      fireEvent.keyDown(document.body, { key: '[' });
+      expect(playing(container)).toBe('https://example.com/video2.mp4');
+    });
+
+    test('are behind a button beside the clips where the player is beside the list', () => {
+      const onOpenNearby = jest.fn();
+      const onCloseNearby = jest.fn();
+      const props = { event: mockEventGroup, related, inGroup, beside: true, onOpenNearby, onCloseNearby };
+      const { container, rerender } = render(<MediaViewer {...props} />);
+      const button = () => tile('Show 2 clips from other cameras, not part of this event');
+
+      expect(button()).toHaveTextContent('+2 nearbynot in this event');
+      expect(container.querySelector('.nearby-panel')).toBeNull();
+      fireEvent.click(button());
+      expect(onOpenNearby).toHaveBeenCalled();
+
+      rerender(<MediaViewer {...props} nearbyOpen />);
+      expect(tiles(container.querySelector('.nearby-panel'))).toEqual(['Driveway', 'Garage']);
+      fireEvent.click(button());
+      expect(onCloseNearby).toHaveBeenCalled();
+    });
+
+    test('have no button when there are none', () => {
+      render(<MediaViewer event={mockEventGroup} beside />);
+
+      expect(screen.queryByRole('button', { name: /other cameras/ })).not.toBeInTheDocument();
     });
   });
 });
