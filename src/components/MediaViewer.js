@@ -17,6 +17,8 @@ const MediaViewer = ({
     const [picked, setPicked] = useState({ group: null, key: null });
     // The clip that would not load, if any
     const [failed, setFailed] = useState({ group: null, key: null });
+    // The event whose other cameras were asked for, where a small screen keeps them out of the way
+    const [revealed, setRevealed] = useState(null);
     const videoRef = useRef(null);
     const clipsRef = useRef(null);
     // Local state for UI sync
@@ -42,9 +44,22 @@ const MediaViewer = ({
     const currentTs = currentEvent?.event_ts;
     const isOwnClip = currentIndex < own.length;
     const unavailable = failed.group === eventGroup && failed.key === currentKey;
+    const onOtherCamera = currentIndex >= firstOther;
+    const showOthers = others.length > 0 && (revealed === eventGroup || onOtherCamera);
+    const otherCount = `${others.length} other ${others.length === 1 ? 'camera' : 'cameras'}`;
 
     const showClip = (clip) => {
         if (clip) setPicked({ group: eventGroup, key: clip.object_key });
+    };
+
+    const toggleOthers = () => {
+        if (!showOthers) {
+            setRevealed(eventGroup);
+            return;
+        }
+        // Putting them away goes back to the event
+        if (onOtherCamera) showClip(own[0]);
+        setRevealed(null);
     };
 
     useEffect(() => {
@@ -66,10 +81,19 @@ const MediaViewer = ({
         }
     }, [currentKey, currentTs, isOwnClip, eventGroup]);
 
-    // Keep the picture of the video on screen visible in its strip
+    // Keep the picture of the video on screen in view. Only its own box is moved:
+    // scrollIntoView would shift the page behind it as well.
     useEffect(() => {
-        clipsRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    }, [currentKey]);
+        const box = clipsRef.current;
+        const current = box?.querySelector('[aria-pressed="true"]');
+        if (!current) return;
+        const outer = box.getBoundingClientRect();
+        const inner = current.getBoundingClientRect();
+        if (inner.top < outer.top) box.scrollTop -= outer.top - inner.top;
+        else if (inner.bottom > outer.bottom) box.scrollTop += inner.bottom - outer.bottom;
+        if (inner.left < outer.left) box.scrollLeft -= outer.left - inner.left;
+        else if (inner.right > outer.right) box.scrollLeft += inner.right - outer.right;
+    }, [currentKey, showOthers]);
 
     // Something is covering the player
     useEffect(() => {
@@ -229,10 +253,26 @@ const MediaViewer = ({
                     <span className="media-camera">{currentEvent.camera_name || ''}</span>
                     <span className="media-time" title={eventDate?.toLocaleString()}>{eventDate ? dayAndTime(currentEvent.event_ts) : ''}</span>
                 </div>
-                {/* Always here, so the row keeps its shape when other cameras are found */}
-                <div className="media-clips" ref={clipsRef} role={clips.length > 1 ? 'group' : undefined} aria-label={clips.length > 1 ? 'Clips and cameras' : undefined}>
+                {others.length > 0 && (
+                    <button type="button" className="others-toggle" aria-expanded={showOthers}
+                        aria-label={`${showOthers ? 'Hide' : 'Show'} ${otherCount}`} onClick={toggleOthers}>
+                        <strong>+{others.length}</strong>
+                        <span>{others.length === 1 ? 'camera' : 'cameras'}</span>
+                    </button>
+                )}
+                <div className="media-step">
+                    <button type="button" className="step-button" aria-label="Newer event" disabled={!onNewer} onClick={onNewer}>
+                        <UpIcon size={20} /><span className="step-label">Newer</span>
+                    </button>
+                    <button type="button" className="step-button" aria-label="Older event" disabled={!onOlder} onClick={onOlder}>
+                        <DownIcon size={20} /><span className="step-label">Older</span>
+                    </button>
+                </div>
+                <div className={showOthers ? 'media-clips show-others' : 'media-clips'} ref={clipsRef}
+                    role={clips.length > 1 ? 'group' : undefined} aria-label={clips.length > 1 ? 'Clips and cameras' : undefined}>
                     {clips.length > 1 && (
-                        <div className={related.length > 0 ? 'clip-row labelled' : 'clip-row'} role="group" aria-label={rowName}>
+                        <div className={['clip-row', related.length > 0 && 'labelled', firstOther === 1 && 'solo'].filter(Boolean).join(' ')}
+                            role="group" aria-label={rowName}>
                             {related.length > 0 && <h3>{rowName}</h3>}
                             {clips.slice(0, firstOther).map(clipButton)}
                         </div>
@@ -243,14 +283,6 @@ const MediaViewer = ({
                             {others.map((clip, index) => clipButton(clip, firstOther + index))}
                         </div>
                     )}
-                </div>
-                <div className="media-step">
-                    <button type="button" className="step-button" aria-label="Newer event" disabled={!onNewer} onClick={onNewer}>
-                        <UpIcon size={20} /><span className="step-label">Newer</span>
-                    </button>
-                    <button type="button" className="step-button" aria-label="Older event" disabled={!onOlder} onClick={onOlder}>
-                        <DownIcon size={20} /><span className="step-label">Older</span>
-                    </button>
                 </div>
             </div>
             <p className="keys-hint">Keys: ↑ ↓ newer and older · Space play or pause · F full screen · [ ] switch camera</p>
