@@ -587,7 +587,12 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         if (!scrollToSelected.current) return;
         scrollToSelected.current = false;
         const row = listRef.current?.querySelector('.event-card.selected');
+        // The selected row is pinned in sight, which would leave the list where
+        // it was. Unpinned for a moment, the list moves to where the row really is.
+        const pinned = row?.parentElement;
+        if (pinned) pinned.style.position = 'static';
         row?.scrollIntoView?.({ block: 'nearest' });
+        if (pinned) pinned.style.position = '';
         // Keep the keyboard focus with the selection
         if (document.activeElement?.classList.contains('event-card')) row?.focus({ preventScroll: true });
     }, [selectedMedia]);
@@ -629,7 +634,6 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
                             onSelectMedia={handleSelectMedia}
                             isSelected={key === selectedKey}
                             isSeen={isSeen(item)}
-                            seenVideos={seenVideos}
                             compact={compact}
                             nearby={key === selectedKey ? nearby : undefined}
                         />

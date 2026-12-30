@@ -28,8 +28,7 @@ describe('EventCard', () => {
     event: mockEventGroup,
     onSelectMedia: jest.fn(),
     isSelected: false,
-    isSeen: false,
-    seenVideos: []
+    isSeen: false
   };
 
   beforeEach(() => {
@@ -68,19 +67,23 @@ describe('EventCard', () => {
   test('applies selected class when isSelected is true', () => {
     const { container } = render(<EventCard {...defaultProps} isSelected={true} />);
 
-    expect(container.firstChild).toHaveClass('event-card selected');
+    expect(container.querySelector('.event-card')).toHaveClass('selected');
+    expect(container.firstChild).toHaveClass('event-row selected');
   });
 
   test('applies seen class when isSeen is true and not selected', () => {
     const { container } = render(<EventCard {...defaultProps} isSeen={true} />);
 
-    expect(container.firstChild).toHaveClass('event-card seen');
+    expect(container.querySelector('.event-card')).toHaveClass('seen');
   });
 
-  test('displays video count badge for multiple events', () => {
-    render(<EventCard {...defaultProps} event={mockMultiEventGroup} />);
+  test('says how many clips the event has, however many cameras', () => {
+    const threeClips = [...mockMultiEventGroup, { ...mockEventGroup[0], object_key: 'test-key-3' }];
+    const { container, rerender } = render(<EventCard {...defaultProps} event={threeClips} />);
+    expect(container.querySelector('.video-count-badge')).toHaveTextContent('3 clips');
 
-    expect(screen.getByText('2 cams')).toBeInTheDocument();
+    rerender(<EventCard {...defaultProps} />);
+    expect(container.querySelector('.video-count-badge')).toHaveTextContent('1 clip');
   });
 
   test('shows multiple camera names for multi-camera events', () => {
@@ -101,17 +104,7 @@ describe('EventCard', () => {
     expect(screen.getByText('No Thumbnail')).toBeInTheDocument();
   });
 
-  test('shows correct viewing status for cameras', () => {
-    const { container } = render(
-      <EventCard {...defaultProps} event={mockMultiEventGroup} seenVideos={['test-key-1']} />
-    );
-
-    const cameraChips = container.querySelectorAll('.camera-chip');
-    expect(cameraChips[0]).toHaveClass('camera-chip--fully-viewed');
-    expect(cameraChips[1]).toHaveClass('camera-chip--unviewed');
-  });
-
-  describe('on a phone held upright', () => {
+  describe('on a phone', () => {
     const fourCameras = ['Front Door', 'Back Yard', 'Porch', 'Driveway', 'Front Door']
       .map((camera_name, n) => ({ ...mockEventGroup[0], object_key: `k${n}`, camera_name }));
 

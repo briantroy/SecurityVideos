@@ -301,192 +301,221 @@ select:focus-visible {
   font-weight: 700;
 }
 
-/* Camera, time and the step buttons; the event's clips on lines of their own */
-.media-info {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 8px;
-  padding: 6px 8px;
+/* No play button over the picture where iOS would draw one of its own */
+.video-embed:not([controls])::-webkit-media-controls-start-playback-button {
+  display: none;
+}
+
+/* The event's clips: one row, swiped sideways however many there are */
+.event-clips {
+  min-width: 0;
+  padding: 5px 6px;
   border-bottom: 1px solid var(--line);
 }
 
-.media-title {
+.clips-heading {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.clips-heading span {
+  color: var(--mut);
+}
+
+.clips-row {
+  display: flex;
+}
+
+.clip-strip {
   flex: 1;
   min-width: 0;
-  padding-left: 8px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
-.media-camera {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.media-time {
-  display: block;
-  font-size: 13px;
-  color: var(--mut);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Where there is no room to show them all the time */
-.others-toggle {
+.strip-clip {
+  position: relative;
   flex: none;
-  min-width: 60px;
-  height: 44px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 0 6px;
-  border: 1px dashed var(--acc);
-  border-radius: 10px;
-  background: none;
-  color: var(--acc);
-  line-height: 1.15;
-}
-
-.others-toggle strong {
-  font-size: 15px;
-}
-
-.others-toggle span {
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.others-toggle[aria-expanded="true"] {
-  border-style: solid;
-  background: var(--soft);
-}
-
-/* Every clip can be seen: they wrap, and a long event scrolls down */
-.media-clips {
-  order: 1;
-  flex: 1 0 100%;
-  min-width: 0;
-  max-height: 164px; /* two rows, and the top of a third to show there is more */
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.media-clips.show-others {
-  max-height: 232px;
-}
-
-.media-clips:empty {
-  display: none;
-}
-
-.clip-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
-  gap: 6px;
-  margin-top: 6px;
-}
-
-/* One picture of the clip already playing says nothing */
-.media-clips:not(.show-others) .clip-row.solo,
-.clip-row.others {
-  display: none;
-}
-
-.media-clips.show-others .clip-row.others {
-  display: grid;
-}
-
-.media-clips h3,
-.keys-hint {
-  display: none;
-}
-
-.media-clips .others h3 {
-  display: block;
-  grid-column: 1 / -1;
-  margin: 0;
-  padding-left: 2px;
-  font-size: 12px;
-  color: var(--mut);
-}
-
-.media-clips button {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  width: 90px;
+  height: 60px;
   padding: 0;
+  overflow: hidden;
   border: 3px solid transparent;
   border-radius: 9px;
-  background: var(--bg-tertiary);
-  font-weight: 700;
-}
-
-.media-clips button.related {
-  border-style: dashed;
-  border-color: var(--line);
-}
-
-.media-clips button[aria-pressed="true"] {
-  border-style: solid;
-  border-color: var(--acc);
-}
-
-.clip-picture {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
   background: var(--bg-quaternary);
 }
 
-.media-clips img {
+.strip-clip[aria-pressed="true"] {
+  border-color: var(--acc);
+}
+
+.strip-clip img,
+.strip-blank {
   display: block;
   width: 100%;
-  height: 100%;
+  height: 54px;
   object-fit: cover;
 }
 
-.clip-name {
-  box-sizing: border-box;
-  width: 100%;
+.strip-name,
+.strip-time,
+.strip-seen {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-weight: 700;
+}
+
+.strip-name {
+  left: 0;
+  right: 0;
+  bottom: 0;
   overflow: hidden;
-  padding: 2px 4px;
+  padding: 0 4px;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
+  line-height: 16px;
 }
 
-.media-step {
+.strip-clip[aria-pressed="true"] .strip-name {
+  background: var(--acc);
+  color: var(--onacc);
+}
+
+.strip-time {
+  top: 1px;
+  right: 1px;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.strip-seen {
+  top: 1px;
+  left: 1px;
+  width: 14px;
+  border-radius: 50%;
+  font-size: 9px;
+  line-height: 14px;
+}
+
+/* Other cameras from the same time, kept apart and named as such */
+.nearby-more {
+  flex: none;
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
+.nearby-tile {
+  width: 132px;
+  height: 88px;
   display: flex;
-  gap: 4px;
-}
-
-.step-button {
-  min-width: 44px;
-  height: 44px;
-  display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  border: 1px solid var(--line);
+  gap: 2px;
+  border: 1px dashed var(--acc);
   border-radius: 10px;
-  background: var(--surf);
-  font-weight: 700;
-  font-size: 14px;
+  background: none;
+  color: var(--acc);
 }
 
-.step-button:disabled {
-  opacity: 0.35;
+.nearby-tile strong {
+  font-size: 17px;
 }
 
-.step-label {
+.nearby-tile span {
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.nearby-tile[aria-expanded="true"] {
+  border-style: solid;
+  background: var(--soft);
+}
+
+.nearby-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 0 12px;
+}
+
+.nearby-header h2 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.nearby-when {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mut);
+}
+
+/* Capitalised when it has a line of its own */
+.nearby-when::first-letter {
+  text-transform: uppercase;
+}
+
+.nearby-when time {
+  white-space: nowrap;
+}
+
+.nearby-host .nearby-header {
+  padding-top: 4px;
+}
+
+.nearby-panel h3 {
+  margin: 0;
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.nearby-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 4px;
+  padding: 4px 6px 8px;
+}
+
+.nearby-grid .strip-clip {
+  width: auto;
+  min-width: 0;
+}
+
+/* Where the list has the button for them, they take its place for a while,
+   and it keeps its position */
+.timeline-panel.covered {
+  visibility: hidden;
+}
+
+.nearby-host {
+  grid-area: list;
+  z-index: 5;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--bg);
+}
+
+.nearby-host:empty {
+  display: none;
+}
+
+.keys-hint {
   display: none;
 }
 
@@ -503,8 +532,8 @@ select:focus-visible {
 /* Floats over the list without taking room in it */
 .new-events {
   position: sticky;
-  top: 36px;
-  z-index: 2;
+  top: 112px; /* under the playing event when it is at the top */
+  z-index: 3;
   height: 0;
   display: flex;
   justify-content: center;
@@ -627,8 +656,11 @@ select:focus-visible {
   position: sticky;
   top: 0;
   z-index: 1;
+  box-sizing: border-box;
+  height: 29px;
   margin: 0;
   padding: 6px 16px;
+  line-height: 16px;
   background: var(--surf);
   border-bottom: 1px solid var(--line);
   font-size: 13px;
@@ -636,28 +668,43 @@ select:focus-visible {
   color: var(--mut);
 }
 
+.event-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surf);
+}
+
+.event-row:hover {
+  background: var(--bg-tertiary);
+}
+
+/* The playing event stays in sight however far the list is scrolled */
+.event-row.selected {
+  position: sticky;
+  top: 29px;
+  bottom: env(safe-area-inset-bottom);
+  z-index: 2;
+  background: var(--soft);
+  box-shadow: inset 4px 0 0 var(--acc);
+}
+
 .event-card {
   position: relative; /* keeps the hidden "Not watched" label inside its row */
   box-sizing: border-box;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 76px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 16px;
+  padding: 6px 0 6px 16px;
   border: 0;
-  border-bottom: 1px solid var(--line);
-  background: var(--surf);
+  background: none;
   text-align: left;
-  scroll-margin-top: 32px;
-}
-
-.event-card:hover {
-  background: var(--bg-tertiary);
-}
-
-.event-card.selected {
-  background: var(--soft);
+  scroll-margin-top: 29px;
 }
 
 .event-card-thumbnail {
@@ -702,9 +749,7 @@ select:focus-visible {
 }
 
 .event-card-cameras {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 10px;
+  display: block;
 }
 
 .camera-chip {
@@ -712,17 +757,20 @@ select:focus-visible {
   font-weight: 500;
 }
 
+.camera-chip + .camera-chip::before {
+  content: ', ';
+}
+
 .event-card.unwatched .camera-chip {
   font-weight: 700;
 }
 
-/* In an event with several cameras, tick the ones already watched */
 .multi-camera .camera-chip {
   font-size: 15px;
 }
 
-.multi-camera .camera-chip--fully-viewed::after {
-  content: ' \2713';
+.more-cameras {
+  font-weight: 700;
   color: var(--mut);
 }
 
@@ -732,15 +780,77 @@ select:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.unwatched-dot {
+.row-dot {
   flex: none;
   width: 10px;
   height: 10px;
   border-radius: 50%;
 }
 
-.event-card.unwatched .unwatched-dot {
+.event-row.unwatched .row-dot {
   background: var(--acc);
+}
+
+.nearby-button {
+  flex: none;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px dashed var(--acc);
+  border-radius: 10px;
+  background: none;
+  color: var(--acc);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* A phone's row: shorter, names on one line, the clip count in words */
+.event-row.compact {
+  gap: 8px;
+  padding-right: 10px;
+}
+
+.event-row.compact .event-card {
+  min-height: 56px;
+  gap: 10px;
+  padding: 0 0 0 8px;
+}
+
+.event-row.compact .event-card-thumbnail {
+  width: 80px;
+  height: 45px;
+  border-radius: 6px;
+}
+
+.event-row.compact .event-card-body {
+  gap: 0;
+}
+
+.event-row.compact .event-card-cameras {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 18px;
+  font-size: 14px;
+}
+
+.event-row.compact .camera-chip {
+  font-size: 14px;
+}
+
+.event-row.compact .event-card-details {
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.event-row.compact .row-dot {
+  width: 9px;
+  height: 9px;
+}
+
+.event-row.compact .nearby-button {
+  padding: 0 10px;
+  font-size: 12px;
 }
 
 .loading-indicator {
@@ -1545,11 +1655,6 @@ select:focus-visible {
     left: calc(72px + env(safe-area-inset-left));
   }
 
-  .clip-name {
-    padding: 4px 6px;
-    font-size: 12px;
-  }
-
   .cameras-screen {
     left: calc(72px + env(safe-area-inset-left));
     bottom: 0;
@@ -1565,16 +1670,69 @@ select:focus-visible {
     max-width: calc(100vw - 32px);
   }
 
-  .media-camera {
-    font-size: 20px;
+  /* Room for larger pictures of the clips */
+  .event-clips {
+    padding: 8px 12px 10px;
   }
 
-  .step-button {
-    padding: 0 14px;
+  .clip-strip {
+    gap: 6px;
   }
 
-  .step-label {
+  .strip-clip {
+    width: 132px;
+    height: 88px;
+    border-radius: 10px;
+  }
+
+  .strip-clip img,
+  .strip-blank {
+    height: 82px;
+  }
+
+  .strip-name {
+    padding: 0 6px;
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  .strip-time {
+    top: 2px;
+    right: 2px;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 15px;
+  }
+
+  .strip-seen {
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    font-size: 11px;
+    line-height: 18px;
+  }
+
+  /* Room to say it all on one line */
+  .nearby-header h2 {
+    font-size: 14px;
+  }
+
+  .nearby-when {
     display: inline;
+  }
+
+  .nearby-when::before {
+    content: '· ';
+  }
+
+  .nearby-grid {
+    grid-template-columns: repeat(auto-fill, 132px);
+    gap: 6px;
+    padding: 4px 12px 10px;
+  }
+
+  .nearby-grid .strip-clip {
+    width: 132px;
   }
 
   .sheet-backdrop {
@@ -1600,18 +1758,6 @@ select:focus-visible {
   /* Never so tall that the list is squeezed out */
   .media-container {
     max-height: 46vh;
-  }
-
-  .media-clips {
-    max-height: 196px;
-  }
-
-  .media-clips.show-others {
-    max-height: 280px;
-  }
-
-  .clip-row {
-    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   }
 }
 
@@ -1646,61 +1792,44 @@ select:focus-visible {
     border-radius: 12px;
   }
 
-  .media-info {
-    padding: 10px 0;
+  .event-clips {
+    padding: 10px 0 0;
     border-bottom: 0;
   }
 
-  .media-title {
-    padding-left: 0;
+  .nearby-panel {
+    margin-top: 10px;
+    border-top: 1px solid var(--line);
   }
 
-  /* There is room to show the other cameras all the time */
-  .others-toggle {
-    display: none;
+  .nearby-header {
+    padding: 0;
   }
 
-  .media-clips,
-  .media-clips.show-others {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    max-height: none;
-    margin-top: 8px;
-    overflow: visible;
-  }
-
-  .media-clips:empty {
-    display: none;
-  }
-
-  /* A labelled row each, the other cameras smaller */
-  .media-clips .clip-row,
-  .media-clips:not(.show-others) .clip-row.solo {
+  .nearby-sections {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 0;
+    column-gap: 28px;
   }
 
-  .media-clips .clip-row h3 {
-    display: block;
-    flex: 1 0 100%;
-    margin: 0;
-    padding-left: 0;
-    font-size: 13px;
-    color: var(--mut);
+  .nearby-panel h3 {
+    padding: 0;
   }
 
-  /* Narrower in a narrow player, so that the other cameras stay in view */
-  .media-clips button {
-    width: clamp(100px, calc((100% - 30px) / 4), 150px);
-    border-radius: 10px;
-    background: var(--surf);
+  .nearby-grid {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 4px 0 0;
   }
 
-  .media-clips .clip-row.others button {
-    width: clamp(88px, calc((100% - 40px) / 5), 104px);
+  .nearby-grid .strip-clip {
+    width: 112px;
+    height: 72px;
+  }
+
+  .nearby-grid .strip-clip img,
+  .nearby-grid .strip-blank {
+    height: 66px;
   }
 }
 
@@ -1768,22 +1897,6 @@ select:focus-visible {
   .media-container {
     max-height: calc(100vh - 180px);
   }
-
-  /* Row names beside the pictures, so that both rows fit under the video */
-  .clip-row.labelled {
-    position: relative;
-    padding-left: 96px;
-  }
-
-  .media-clips .labelled h3 {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    display: flex;
-    align-items: center;
-    width: 84px;
-  }
 }
 
 /* With a mouse the list can be tighter, to show more of the cameras at once */
@@ -1845,107 +1958,33 @@ select:focus-visible {
     min-height: 0;
   }
 
-  .media-info {
-    order: -1;
-    flex-wrap: nowrap;
-    padding: 4px 8px;
-    border-bottom: 0;
-  }
-
-  .media-title {
-    min-width: 96px; /* a long event's strip scrolls before the name goes */
-    padding-left: 0;
-  }
-
-  .media-camera {
-    font-size: 15px;
-  }
-
-  .media-time {
-    color: #cbd5e1;
-  }
-
   .media-container {
     flex: 1;
     min-height: 0;
     aspect-ratio: auto;
   }
 
-  .step-button {
-    background: none;
-    border-color: #475569;
-    color: #fff;
+  /* One row under the video, as there is little height to spare */
+  .event-clips {
+    padding-bottom: calc(5px + env(safe-area-inset-bottom));
+    border-bottom: 0;
   }
 
-  /* After the event's own clips; the others open to its left, so it stays put */
-  .others-toggle {
-    order: 1;
-    border-color: #475569;
-    color: #9ccef8;
-  }
-
-  .others-toggle[aria-expanded="true"] {
-    background: #1f2937;
-  }
-
-  /* One strip beside the camera name, as there is no height to spare */
-  .media-clips,
-  .media-clips.show-others {
-    order: 0;
-    flex: 0 1 auto;
-    display: flex;
-    gap: 2px;
-    max-height: none;
-    overflow-x: auto;
-    overflow-y: hidden;
-  }
-
-  .media-clips:empty {
+  .clips-heading {
     display: none;
   }
 
-  .media-step {
-    order: 2;
-    margin-left: auto;
-  }
-
-  .clip-row,
-  .media-clips.show-others .clip-row.others {
-    display: flex;
-    flex: none;
-    gap: 4px;
-    margin-top: 0;
-  }
-
-  .clip-row.others {
-    padding-left: 2px;
-    border-left: 2px solid #475569;
-  }
-
-  .media-clips .others h3,
-  .clip-name {
-    display: none;
-  }
-
-  .media-clips button {
-    flex: none;
-    width: 48px;
-    height: 44px;
-    border-width: 2px;
+  .strip-clip {
     background: #1f2937;
   }
 
-  .media-clips button.related {
-    border-color: #475569;
-  }
-
-  .media-clips button[aria-pressed="true"] {
+  .strip-clip[aria-pressed="true"] {
     border-color: #78bdf5;
   }
 
-  .clip-picture {
-    height: 100%;
-    aspect-ratio: auto;
+  .strip-clip[aria-pressed="true"] .strip-name {
+    background: #78bdf5;
+    color: #0b1520;
   }
 
   .cameras-screen {
@@ -1956,24 +1995,17 @@ select:focus-visible {
     display: inline-block;
   }
 
-  .event-card {
-    min-height: 60px;
-    gap: 8px;
-    padding: 5px 10px;
+  /* The list is narrow: the playing row, with its button, takes a second line for names */
+  .event-row.compact.selected .event-card-cameras {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    line-height: 17px;
   }
 
-  .event-card-thumbnail {
-    width: 80px;
-    height: 45px;
-  }
-
-  .camera-chip,
-  .multi-camera .camera-chip {
-    font-size: 14px;
-  }
-
-  .event-card-details {
-    font-size: 12px;
+  .new-events {
+    top: 92px;
   }
 
   .views {
@@ -2065,84 +2097,12 @@ select:focus-visible {
     color: var(--onacc);
   }
 
-  /* One row of the event's clips, swiped sideways however many there are */
-  .clip-strip {
-    display: flex;
-    gap: 4px;
-    padding: 5px 6px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    border-bottom: 1px solid var(--line);
+  .clips-heading {
+    display: none;
   }
 
-  .strip-clip {
-    position: relative;
-    flex: none;
-    width: 90px;
-    height: 60px;
-    padding: 0;
-    overflow: hidden;
-    border: 3px solid transparent;
-    border-radius: 9px;
-    background: var(--bg-quaternary);
-  }
-
-  .strip-clip[aria-pressed="true"] {
-    border-color: var(--acc);
-  }
-
-  .strip-clip img,
-  .strip-blank {
-    display: block;
-    width: 100%;
-    height: 54px;
-    object-fit: cover;
-  }
-
-  .strip-name,
-  .strip-time,
-  .strip-seen {
-    position: absolute;
-    background: rgba(0, 0, 0, 0.72);
-    color: #fff;
-    font-weight: 700;
-  }
-
-  .strip-name {
-    left: 0;
-    right: 0;
-    bottom: 0;
-    overflow: hidden;
-    padding: 0 4px;
-    text-align: left;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 11px;
-    line-height: 16px;
-  }
-
-  .strip-clip[aria-pressed="true"] .strip-name {
-    background: var(--acc);
-    color: var(--onacc);
-  }
-
-  .strip-time {
-    top: 1px;
-    right: 1px;
-    padding: 0 3px;
-    border-radius: 4px;
-    font-size: 10px;
-    line-height: 14px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .strip-seen {
-    top: 1px;
-    left: 1px;
-    width: 14px;
-    border-radius: 50%;
-    font-size: 9px;
-    line-height: 14px;
+  .nearby-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   /* The header has these */
@@ -2157,56 +2117,6 @@ select:focus-visible {
     height: env(safe-area-inset-bottom);
   }
 
-  /* Listing other cameras takes the list's place, which keeps its position */
-  .timeline-panel.covered {
-    visibility: hidden;
-  }
-
-  .nearby-host {
-    grid-area: list;
-    z-index: 5;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding-bottom: env(safe-area-inset-bottom);
-    background: var(--bg);
-  }
-
-  .nearby-host:empty {
-    display: none;
-  }
-
-  .nearby-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 4px 0 12px;
-  }
-
-  .nearby-header h2 {
-    margin: 0;
-    font-size: 13px;
-  }
-
-  .nearby-panel h3 {
-    margin: 0;
-    padding: 0 12px;
-    font-size: 12px;
-    color: var(--mut);
-  }
-
-  .nearby-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-    padding: 4px 6px 8px;
-  }
-
-  .nearby-grid .strip-clip {
-    width: auto;
-    min-width: 0;
-  }
-
   .day-heading {
     box-sizing: border-box;
     height: 22px;
@@ -2216,110 +2126,15 @@ select:focus-visible {
   }
 
   .new-events {
-    top: 84px; /* under the playing event when it is at the top */
-    z-index: 3;
+    top: 84px;
   }
 
-  .event-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding-right: 10px;
-    border-bottom: 1px solid var(--line);
-    background: var(--surf);
-  }
-
-  /* The playing event stays in sight however far the list is scrolled */
   .event-row.selected {
-    position: sticky;
     top: 22px;
-    bottom: env(safe-area-inset-bottom);
-    z-index: 2;
-    background: var(--soft);
-    box-shadow: inset 4px 0 0 var(--acc);
   }
 
-  .event-row .event-card,
-  .event-row .event-card:hover {
-    flex: 1;
-    min-width: 0;
-    min-height: 56px;
-    gap: 10px;
-    padding: 0 0 0 8px;
-    border: 0;
-    background: none;
-    scroll-margin: 22px 0 0;
-  }
-
-  .event-row .event-card-thumbnail {
-    width: 80px;
-    height: 45px;
-    border-radius: 6px;
-  }
-
-  .event-row .event-card-body {
-    gap: 0;
-  }
-
-  .event-row .event-card-cameras {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    line-height: 18px;
-    font-size: 14px;
-  }
-
-  .event-row .camera-chip {
-    font-size: 14px;
-  }
-
-  .event-row .camera-chip + .camera-chip::before {
-    content: ', ';
-  }
-
-  /* Each clip in the strip says whether it has been watched */
-  .event-row .camera-chip::after {
-    content: none;
-  }
-
-  .more-cameras {
-    font-weight: 700;
-    color: var(--mut);
-  }
-
-  .event-row .event-card-details {
-    font-size: 12px;
-    line-height: 17px;
-  }
-
-  .event-row .event-card .unwatched-dot {
-    position: absolute; /* the row draws its own, after the nearby button */
-    opacity: 0;
-  }
-
-  .row-dot {
-    flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-  }
-
-  .event-row.unwatched .row-dot {
-    background: var(--acc);
-  }
-
-  .nearby-button {
-    flex: none;
-    height: 44px;
-    padding: 0 10px;
-    border: 1px dashed var(--acc);
-    border-radius: 10px;
-    background: none;
-    color: var(--acc);
-    font-size: 12px;
-    font-weight: 700;
-    white-space: nowrap;
+  .event-row .event-card {
+    scroll-margin-top: 22px;
   }
 
   /* With no tab bar, these reach the bottom of the screen, and Done leads back */
