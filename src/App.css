@@ -261,6 +261,7 @@ select:focus-visible {
   aspect-ratio: 16 / 9;
   background: #000;
   overflow: hidden;
+  touch-action: pan-y pinch-zoom; /* sideways swipes are the player's */
 }
 
 .video-embed,
@@ -558,6 +559,29 @@ select:focus-visible {
   overflow-y: auto;
   overscroll-behavior: contain;
   overflow-anchor: none; /* Timeline holds the place itself, in every browser */
+}
+
+/* Opens at the top of the list as it is pulled down */
+.pull-indicator {
+  height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mut);
+}
+
+.pull-indicator.settling {
+  transition: height 0.2s;
+}
+
+.pull-indicator .spinner {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
 }
 
 /* Floats over the list without taking room in it */
