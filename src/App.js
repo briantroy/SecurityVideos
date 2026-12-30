@@ -31,8 +31,11 @@ const THEME_KEY = 'theme-choice';
 
 // The width from which App.css keeps the groups and cameras on screen
 const SIDEBAR_QUERY = '(min-width: 1200px) and (min-height: 500px)';
-// A phone held upright, or a window that narrow. App.css has the same query.
-const PHONE_QUERY = '(max-width: 699px) and (min-height: 500px), (max-width: 699px) and (orientation: portrait)';
+// The layouts, by the same queries as App.css: a phone held upright (or a window
+// that narrow), a phone held sideways, and the player beside the list
+const UPRIGHT_QUERY = '(max-width: 699px) and (min-height: 500px), (max-width: 699px) and (orientation: portrait)';
+const SIDEWAYS_QUERY = '(max-height: 499px) and (orientation: landscape)';
+const BESIDE_QUERY = '(min-width: 700px) and (min-height: 500px) and (orientation: landscape), (min-width: 1200px) and (min-height: 500px)';
 
 const systemPrefersDark = () =>
     Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -86,11 +89,14 @@ function App() {
     // Pictures are only needed while cameras are being chosen between
     const frames = useLatestFrames(cameras, panel === 'cameras' || Boolean(groupEditor));
     const relatedClips = useSameMoment(selectedMedia);
-    const isPhone = useMediaQuery(PHONE_QUERY);
+    const isUpright = useMediaQuery(UPRIGHT_QUERY);
+    const isSideways = useMediaQuery(SIDEWAYS_QUERY);
+    const isBeside = useMediaQuery(BESIDE_QUERY);
     // The event whose nearby cameras were asked for, and where to list them
     const [nearbyFor, setNearbyFor] = useState(null);
     const [nearbyHost, setNearbyHost] = useState(null);
-    const nearbyOpen = isPhone && Boolean(selectedMedia) && nearbyFor === selectedMedia && relatedClips.length > 0;
+    const nearbyOpen = Boolean(selectedMedia) && nearbyFor === selectedMedia && relatedClips.length > 0;
+    const openNearby = () => setNearbyFor(selectedMedia);
 
     // Dark mode: Apply class to root element and update meta theme-color
     useEffect(() => {
@@ -427,7 +433,7 @@ function App() {
                     updatedAt={listStatus.updatedAt}
                     refreshing={listStatus.refreshing}
                     onRefresh={() => listNav.current.refresh?.()}
-                    compact={isPhone}
+                    compact={isUpright}
                     onlyUnwatched={listStatus.onlyUnwatched}
                     onToggleUnwatched={() => listNav.current.showOnlyUnwatched?.(!listStatus.onlyUnwatched)}
                     onOpenViews={() => setPanel('cameras')}
@@ -445,14 +451,15 @@ function App() {
                         onRelatedPlay={(clip) => listNav.current.markVideo?.(clip)}
                         keysEnabled={!panel && !sensorCamera && !groupEditor && !sessionEnded}
                         paused={panel === 'cameras' || panel === 'manage'}
-                        compact={isPhone}
                         seenVideos={listStatus.seenVideos}
+                        beside={isBeside}
                         nearbyOpen={nearbyOpen}
                         nearbyHost={nearbyHost}
+                        onOpenNearby={openNearby}
                         onCloseNearby={() => setNearbyFor(null)}
                     />
                 </main>
-                <section className={nearbyOpen ? 'timeline-panel covered' : 'timeline-panel'} aria-label="Events">
+                <section className={nearbyOpen && !isBeside ? 'timeline-panel covered' : 'timeline-panel'} aria-label="Events">
                     {(temperature || battery) && (
                         <button
                             type="button"
@@ -477,11 +484,11 @@ function App() {
                         navRef={listNav}
                         onStatus={setListStatus}
                         onBackToLive={backToLive}
-                        compact={isPhone}
-                        nearby={isPhone ? { count: relatedClips.length, onOpen: () => setNearbyFor(selectedMedia) } : undefined}
+                        compact={isUpright || isSideways}
+                        nearby={isBeside ? undefined : { count: relatedClips.length, onOpen: openNearby }}
                     />
                 </section>
-                {isPhone && <div className="nearby-host" ref={setNearbyHost} />}
+                {!isBeside && <div className="nearby-host" ref={setNearbyHost} />}
             </div>
             {panel === 'cameras' && (
                 <CamerasScreen
