@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import EventCard from './EventCard';
+import usePullToRefresh from '../hooks/usePullToRefresh';
 import { getEvents, markVideoAsViewed as apiMarkVideoAsViewed, markEventAsViewed as apiMarkEventAsViewed } from '../api';
 import { isSearch, searchTime } from '../scopes';
 import { dayLabel } from '../timeLabels';
@@ -601,10 +602,21 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         onStatus?.({ updatedAt, refreshing, hasNewer, hasOlder, onlyUnwatched, seenVideos });
     }, [updatedAt, refreshing, hasNewer, hasOlder, onlyUnwatched, seenVideos, onStatus]);
 
+    const pull = usePullToRefresh(listRef, handlePullDown, refreshing);
+
     let lastDay = null;
 
     return (
         <div className="timeline" ref={listRef}>
+            <div className={pull.pulling ? 'pull-indicator' : 'pull-indicator settling'} style={{ height: pull.height }} role="status">
+                {pull.pulling && <span>{pull.armed ? '↑ Release to check' : '↓ Pull for new events'}</span>}
+                {pull.checking && (
+                    <>
+                        <span className="spinner" aria-hidden="true" />
+                        <span>Checking for new events…</span>
+                    </>
+                )}
+            </div>
             {isSearch(scope) && (
                 <div className="search-banner">
                     <span>Events before <strong>{searchTime(scope).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</strong></span>
