@@ -309,6 +309,10 @@ select:focus-visible {
 /* The event's clips: one row, swiped sideways however many there are */
 .event-clips {
   min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "row share";
+  align-items: center;
   padding: 5px 6px;
   border-bottom: 1px solid var(--line);
 }
@@ -324,7 +328,34 @@ select:focus-visible {
 }
 
 .clips-row {
+  grid-area: row;
+  min-width: 0;
   display: flex;
+}
+
+.event-clips > .nearby-panel {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+/* On a phone, at the end of the clips and outside the part that swipes */
+.share-button {
+  grid-area: share;
+  width: 46px;
+  height: 60px;
+  margin-left: 6px;
+  padding: 0 0 0 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: none;
+  color: var(--acc);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .clip-strip {
@@ -1338,6 +1369,128 @@ select:focus-visible {
   color: var(--mut);
 }
 
+/* ---------- Sharing a clip ---------- */
+.sheet.share-sheet {
+  gap: 6px;
+}
+
+.share-sheet h2 {
+  font-size: 17px;
+}
+
+.share-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.share-choice {
+  width: 100%;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+  text-align: left;
+}
+
+.share-choice[aria-pressed="true"] {
+  border-color: var(--acc);
+}
+
+.share-choice img,
+.share-blank {
+  flex: none;
+  width: 72px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--bg-quaternary);
+}
+
+.share-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-text strong,
+.share-text span {
+  display: block;
+}
+
+.share-text strong {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.share-text span {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--mut);
+  font-variant-numeric: tabular-nums;
+}
+
+.share-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--acc);
+  border-radius: 50%;
+}
+
+.share-choice[aria-pressed="true"] .share-dot {
+  background: var(--acc);
+}
+
+.share-send {
+  position: relative;
+  height: 48px;
+  margin-top: 4px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg-quaternary);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.share-send.ready {
+  background: var(--acc);
+  color: var(--onacc);
+}
+
+.share-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--acc);
+}
+
+.share-download:disabled {
+  opacity: 0.5;
+}
+
+.share-note,
+.share-problem {
+  margin: 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--mut);
+}
+
+.share-problem {
+  font-size: 13px;
+  color: var(--warn);
+}
+
 .text-button.link {
   align-self: flex-start;
   padding: 0;
@@ -1672,7 +1825,38 @@ select:focus-visible {
 
   /* Room for larger pictures of the clips */
   .event-clips {
+    grid-template-areas: "heading share" "row row";
     padding: 8px 12px 10px;
+  }
+
+  .clips-heading {
+    grid-area: heading;
+  }
+
+  /* A full-sized target that takes no more room than the line it is on */
+  .share-button {
+    width: auto;
+    height: 44px;
+    margin: -9px 0;
+    padding: 0 6px 0 10px;
+    flex-direction: row;
+    gap: 6px;
+    border-left: 0;
+    font-size: 14px;
+  }
+
+  .sheet-backdrop.anchored {
+    display: block;
+    background: transparent;
+  }
+
+  .sheet-backdrop.anchored .sheet.share-sheet {
+    position: fixed;
+    width: 340px;
+    padding: 6px 12px 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   }
 
   .clip-strip {
@@ -1976,6 +2160,11 @@ select:focus-visible {
 
   .strip-clip {
     background: #1f2937;
+  }
+
+  .share-button {
+    border-left-color: #374151;
+    color: #78bdf5;
   }
 
   .strip-clip[aria-pressed="true"] {

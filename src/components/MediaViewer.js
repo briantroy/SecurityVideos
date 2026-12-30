@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import ShareSheet from './ShareSheet';
+import { ShareIcon } from './Icons';
 import usePlayerKeys from '../hooks/usePlayerKeys';
 import { clipTime, clockTime } from '../timeLabels';
 
@@ -58,6 +60,10 @@ const MediaViewer = ({
     // click on a playing video asks for them. The clip they were asked for on:
     const [controlsFor, setControlsFor] = useState(null);
     const controlsOn = controlsFor === currentKey;
+
+    // What was asked to be shared, as it was when Share was tapped
+    const [sharing, setSharing] = useState(null);
+    const shareButtonRef = useRef(null);
 
     const showClip = (clip) => {
         if (clip) setPicked({ group: eventGroup, key: clip.object_key });
@@ -141,7 +147,8 @@ const MediaViewer = ({
     // Handle time update to check if video is stuck near the end
     const handleTimeUpdate = (e) => {
         const video = e.target;
-        if (video.duration > 0 && !isNaN(video.duration)) {
+        // Paused near the end to share it, it is not to move on behind the sheet
+        if (!sharing && video.duration > 0 && !isNaN(video.duration)) {
             const timeRemaining = video.duration - video.currentTime;
             // If we're within 1 second of the end, consider it done
             if (timeRemaining < 1 && timeRemaining > 0) {
@@ -210,6 +217,15 @@ const MediaViewer = ({
     const toggleFullScreen = () => {
         if (document.fullscreenElement) document.exitFullscreen();
         else videoRef.current?.requestFullscreen?.();
+    };
+
+    const openShare = () => {
+        videoRef.current?.pause();
+        setSharing({ clip: currentEvent, eventClips: own.filter(clip => clip.video_name) });
+    };
+    const closeShare = () => {
+        setSharing(null);
+        shareButtonRef.current?.focus();
     };
 
     const closeNearby = () => {
@@ -331,10 +347,18 @@ const MediaViewer = ({
                         </div>
                     )}
                 </div>
+                {currentEvent.video_name && !unavailable && (
+                    <button type="button" className="share-button" ref={shareButtonRef}
+                        aria-label="Share video" aria-haspopup="dialog" onClick={openShare}>
+                        <ShareIcon size={22} />
+                        <span>Share</span>
+                    </button>
+                )}
                 {beside && nearby}
             </div>
             <p className="keys-hint">Keys: ↑ ↓ newer and older · Space play or pause · F full screen · [ ] previous and next clip</p>
             {!beside && nearby && nearbyHost && createPortal(nearby, nearbyHost)}
+            {sharing && <ShareSheet {...sharing} anchor={shareButtonRef.current} onClose={closeShare} />}
         </div>
     );
 };
