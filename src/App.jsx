@@ -13,6 +13,8 @@ import SensorSheet from './components/SensorSheet';
 import CamerasScreen from './components/CamerasScreen';
 import GroupEditor from './components/GroupEditor';
 import SessionEnded from './components/SessionEnded';
+import { DetectionSheet } from './components/DetectionFilter';
+import { savedPicks, savePicks } from './detections';
 import useSensors, { isBatteryLow } from './hooks/useSensors';
 import useLatestFrames from './hooks/useLatestFrames';
 import useSameMoment from './hooks/useSameMoment';
@@ -70,8 +72,12 @@ function App() {
         const saved = localStorage.getItem('lastScope') || 'latest';
         return saved.startsWith('search:') ? localStorage.getItem('lastNonSearchScope') || 'latest' : saved;
     });
-    // What is open over the page: null, 'cameras', 'manage', 'goto' or 'account'
+    // What is open over the page: null, 'cameras', 'manage', 'goto', 'account' or 'picks'
     const [panel, setPanel] = useState(null);
+    // The kinds of thing seen that the list is filtered to, and the button the
+    // choice of them was opened from
+    const [picks, setPicks] = useState(savedPicks);
+    const [picksAnchor, setPicksAnchor] = useState(null);
     const [sensorCamera, setSensorCamera] = useState(null);
     // The group being created or changed: null, or { name } (null name for new)
     const [groupEditor, setGroupEditor] = useState(null);
@@ -298,6 +304,19 @@ function App() {
     };
     const closePanel = useCallback(() => setPanel(null), []);
 
+    const openPicks = (button) => {
+        setPicksAnchor(button);
+        setPanel('picks');
+    };
+    const changePicks = (next) => {
+        setPicks(next);
+        savePicks(next);
+    };
+    const closePicks = useCallback(() => {
+        setPanel(null);
+        picksAnchor?.focus();
+    }, [picksAnchor]);
+
     // With the sidebar showing there is no Cameras screen to open, or to leave
     // open (and pausing the player) after the window is widened
     useEffect(() => {
@@ -437,7 +456,7 @@ function App() {
                 />
                 {panel === 'manage' && <div className="views-backdrop" onClick={() => setPanel('cameras')} />}
                 <Navigation
-                    active={panel === 'manage' ? 'cameras' : panel || 'events'}
+                    active={panel === 'manage' ? 'cameras' : (panel !== 'picks' && panel) || 'events'}
                     onSelect={(id) => setPanel(id === 'events' ? null : id)}
                     user={user}
                 />
@@ -453,8 +472,10 @@ function App() {
                     onGoToTime={() => setPanel('goto')}
                     onOpenAccount={() => setPanel('account')}
                     user={user}
+                    picks={picks}
+                    onOpenPicks={openPicks}
                 />
-                <main className="media-viewer-panel">
+                <main className={`media-viewer-panel${listStatus.noMatch ? ' no-match' : ''}`}>
                     <MediaViewer
                         event={selectedMedia}
                         onNewer={listStatus.hasNewer ? () => listNav.current.newer() : undefined}
@@ -499,6 +520,8 @@ function App() {
                         onBackToLive={backToLive}
                         compact={isUpright || isSideways}
                         nearby={isBeside ? undefined : { count: relatedClips.length, onOpen: openNearby }}
+                        picks={picks}
+                        onOpenPicks={openPicks}
                     />
                 </section>
                 {!isBeside && <div className="nearby-host" ref={setNearbyHost} />}
@@ -534,6 +557,9 @@ function App() {
                 <Sheet title="Go to a time" onClose={closePanel}>
                     <GoToTime scope={currentScope} onSearch={selectScope} onBackToLive={backToLive} />
                 </Sheet>
+            )}
+            {panel === 'picks' && (
+                <DetectionSheet picks={picks} onChange={changePicks} anchor={picksAnchor} onClose={closePicks} />
             )}
             {panel === 'account' && (
                 <Sheet title="Account" onClose={closePanel}>

@@ -10,6 +10,7 @@
   --onacc: #ffffff;
   --warn: #8a4300;
   --warnbg: #fdecd8;
+  --person: #8a4300;
   --nav-bg: #233140;
   --nav-ink: #ffffff;
   --nav-mut: #b4c1cf;
@@ -47,6 +48,7 @@
   --onacc: #0b1520;
   --warn: #ffbd7a;
   --warnbg: #3b2a17;
+  --person: #f2b45a;
   --nav-bg: #111922;
   --nav-line: #2b3846;
   --bg-tertiary: #1f2a36;
@@ -1778,6 +1780,220 @@ select:focus-visible {
   font-weight: 400;
 }
 
+/* ---------- What was seen ---------- */
+.detection-button {
+  flex: none;
+  height: 44px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+}
+
+.detection-button span {
+  display: block;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--mut);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 26px;
+  white-space: nowrap;
+}
+
+.detection-button[data-on="true"] span {
+  border-color: var(--acc);
+  background: var(--acc);
+  color: var(--onacc);
+}
+
+/* At the end of the list's tabs, without being one */
+.list-filter .detection-button {
+  margin-left: auto;
+  border: 0;
+}
+
+.event-card-found {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.found-person {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--person);
+  font-weight: 700;
+}
+
+.found-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.found-text.none {
+  color: var(--mut);
+}
+
+.event-row.compact .event-card-found {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* Rows that are not a fixed height say it all, over two lines if need be */
+.event-row:not(.compact) .event-card-found {
+  display: block;
+  white-space: normal;
+}
+
+.event-row:not(.compact) .found-person {
+  margin-right: 5px;
+}
+
+/* Events with nothing picked in them, folded into one line */
+.fold-row {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--mut);
+  font-size: 12px;
+  text-align: left;
+}
+
+.event-row.folded:not(.selected) .event-card-thumbnail {
+  opacity: 0.6;
+}
+
+.strip-marks {
+  position: absolute;
+  right: 2px;
+  bottom: 18px;
+  display: flex;
+  gap: 2px;
+}
+
+.strip-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #e8edf2;
+  color: #17202a;
+}
+
+.strip-mark.person {
+  background: #f2b45a;
+}
+
+.sheet.detection-sheet {
+  gap: 6px;
+}
+
+.detection-sheet h2 {
+  font-size: 17px;
+}
+
+.detection-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.detection-choice {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+  text-align: left;
+}
+
+.detection-choice .strip-mark {
+  width: 24px;
+  height: 24px;
+}
+
+.detection-choice[aria-pressed="true"] {
+  border-color: var(--acc);
+}
+
+.detection-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.detection-text strong,
+.detection-text span {
+  display: block;
+}
+
+.detection-text strong {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.detection-text span {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--mut);
+}
+
+.detection-check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--acc);
+  border-radius: 5px;
+  color: transparent;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+.detection-choice[aria-pressed="true"] .detection-check {
+  background: var(--acc);
+  color: var(--onacc);
+}
+
+.detection-note {
+  margin: 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--mut);
+}
+
+/* Pulling the list down does this on a touch screen held upright */
+@media (hover: none) and (pointer: coarse) {
+  .view-header .refresh-button.pull-covers {
+    display: none;
+  }
+}
+
 /* ---------- Tablets and windows: navigation in a rail ---------- */
 @media (min-width: 700px) and (min-height: 500px) {
   .shell {
@@ -1874,7 +2090,8 @@ select:focus-visible {
     background: transparent;
   }
 
-  .sheet-backdrop.anchored .sheet.share-sheet {
+  .sheet-backdrop.anchored .sheet.share-sheet,
+  .sheet-backdrop.anchored .sheet.detection-sheet {
     position: fixed;
     width: 340px;
     padding: 6px 12px 12px;
@@ -1918,6 +2135,16 @@ select:focus-visible {
     width: 18px;
     font-size: 11px;
     line-height: 18px;
+  }
+
+  .strip-marks {
+    right: 4px;
+    bottom: 22px;
+  }
+
+  .strip-marks .strip-mark {
+    width: 20px;
+    height: 20px;
   }
 
   /* Room to say it all on one line */
@@ -2208,6 +2435,15 @@ select:focus-visible {
     display: inline-block;
   }
 
+  .event-row.compact.selected .event-card-found {
+    display: block;
+    white-space: normal;
+  }
+
+  .event-row.compact.selected .found-person {
+    margin-right: 5px;
+  }
+
   /* The list is narrow: the playing row, with its button, takes a second line for names */
   .event-row.compact.selected .event-card-cameras {
     display: -webkit-box;
@@ -2238,6 +2474,11 @@ select:focus-visible {
     grid-template-areas: "header" "player" "list";
   }
 
+  /* Nothing matches the filter, so no video is coming */
+  .media-viewer-panel.no-match:empty {
+    display: none;
+  }
+
   /* Cameras are behind the view's name, Go to a time behind the clock */
   .app-nav {
     display: none;
@@ -2246,7 +2487,7 @@ select:focus-visible {
   .view-header {
     min-height: 44px;
     gap: 0;
-    padding: 0 4px 0 12px;
+    padding: 0 2px 0 10px;
   }
 
   .view-heading h1 {
@@ -2284,10 +2525,14 @@ select:focus-visible {
     font-size: 11px;
   }
 
+  .view-header .detection-button span {
+    padding: 0 6px;
+  }
+
   .unwatched-chip {
     flex: none;
     height: 44px;
-    padding: 0 4px;
+    padding: 0 2px;
     border: 0;
     background: none;
   }
@@ -2295,7 +2540,7 @@ select:focus-visible {
   .unwatched-chip span {
     display: block;
     height: 28px;
-    padding: 0 10px;
+    padding: 0 6px;
     border: 1px solid var(--line);
     border-radius: 14px;
     color: var(--mut);

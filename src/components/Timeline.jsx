@@ -1,20 +1,32 @@
 import React, { useState, useEffect, useRef } from 'react';
 import EventCard from './EventCard';
+import { DetectionButton } from './DetectionFilter';
 import usePullToRefresh from '../hooks/usePullToRefresh';
 import useWatched from '../hooks/useWatched';
 import useEventList, { SIGNED_OUT } from '../hooks/useEventList';
 import useHeldPlace from '../hooks/useHeldPlace';
 import useLoadAhead from '../hooks/useLoadAhead';
+import { describeHidden, foldRows, isChecked, isFiltering, KINDS, matches } from '../detections';
 import { groupClips, rowKey } from '../eventGroups';
-import { isSearch, searchTime } from '../scopes';
+import { baseScope, isSearch, searchTime } from '../scopes';
 import { dayLabel } from '../timeLabels';
 
 // Each event picked gets a number, which it keeps if more clips join it
 let selections = 0;
 
+const NO_PICKS = [];
+// Pages in a row with nothing picked in them before older ones have to be asked for
+const BARREN_PAGES = 4;
+
+const dayOf = (group) => dayLabel(group[0].event_ts);
+
 // navRef receives { refresh, newer, older, markVideo } for the header and the
 // player; onStatus reports what those controls should show
-const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStatus, onBackToLive, compact, nearby }) => {
+// picks: the kinds of thing an event must hold to be listed; the rest fold
+const Timeline = ({
+    scope, selectedMedia, setSelectedMedia, user, navRef, onStatus, onBackToLive, compact, nearby,
+    picks = NO_PICKS, onOpenPicks,
+}) => {
     const listRef = useRef(null);
     const sentinelRef = useRef(null);
     const scrollToSelected = useRef(false);
@@ -24,6 +36,15 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
     // Videos of events that were unwatched while that filter was on. Watching one
     // does not remove it from under the viewer.
     const keptRef = useRef(new Set());
+    const picking = isFiltering(picks);
+    // For use when a request is answered, by which time the picks may differ
+    const picksRef = useRef(picks);
+    picksRef.current = picks;
+    // Folded lines opened or closed by hand, by the events in them
+    const [opened, setOpened] = useState({});
+    // How things stood when the last page came: how many events had something
+    // picked, and how many pages in a row had brought no more
+    const [paging, setPaging] = useState({ lastKey: null, matched: 0, barren: 0 });
 
     // With "Not watched" on, drop what turns out to have been watched elsewhere
     const watched = useWatched(user, (elsewhere, known) => {
@@ -47,6 +68,9 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
     };
 
     const place = useHeldPlace(listRef);
+    // How many events a list of clips puts on screen
+    const listedIn = (clips) => groupClips(clips, baseScope(scope) !== 'latest')
+        .filter(group => !isFiltering(picksRef.current) || matches(group, picksRef.current)).length;
     const list = useEventList({
         scope,
         user,
@@ -57,13 +81,20 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
             keptRef.current = new Set();
             place.clearNew();
         },
-        // Shown but not watched until the viewer plays it
-        onFirstEvent: (group) => setSelectedMedia(toPlayer(group, { id: ++selections })),
-        onAdding: place.holdPlace,
+        // Shown but not watched until the viewer plays it. With a filter on, the
+        // first one is picked below.
+        onFirstEvent: (group) => {
+            if (!isFiltering(picksRef.current)) setSelectedMedia(toPlayer(group, { id: ++selections }));
+        },
+        // Count the events that are about to appear in the list
+        onAdding: (next, before) => place.holdPlace(Math.max(0, listedIn(next) - listedIn(before))),
+        eager: picking,
     });
 
     useEffect(() => {
         setOnlyUnwatched(false);
+        setOpened({});
+        setPaging({ lastKey: null, matched: 0, barren: 0 });
     }, [scope]);
 
     const rows = groupClips(list.clips, list.together).map(group => ({ key: rowKey(group), group }));
@@ -74,12 +105,39 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
     const selectedIndex = rows.findIndex(({ group }) => group.some(clip => selectedClips.has(clip.object_key)));
     const selectedRow = rows[selectedIndex];
 
-    // Hand the player clips that have joined the event on screen
+    // Hand the player what has changed in the event on screen: clips that have
+    // joined it, or that the detector has since looked at
     useEffect(() => {
-        if (selectedRow && selectedRow.group.length > selectedMedia.length) {
+        if (!selectedRow) return;
+        const unchecked = new Set(selectedMedia.filter(clip => !isChecked(clip)).map(clip => clip.object_key));
+        if (selectedRow.group.length > selectedMedia.length
+            || selectedRow.group.some(clip => isChecked(clip) && unchecked.has(clip.object_key))) {
             setSelectedMedia(toPlayer(selectedRow.group, selectedMedia));
         }
     }, [list.clips]);
+
+    // With a filter on, the player opens on the newest event with something picked
+    const firstMatch = picking ? rows.find(row => matches(row.group, picks)) : undefined;
+    useEffect(() => {
+        if (firstMatch && !selectedMedia) setSelectedMedia(toPlayer(firstMatch.group, { id: ++selections }));
+    }, [firstMatch?.key, selectedMedia]);
+
+    // A change of picks starts the folded lines afresh
+    const picksKey = picks.join();
+    const matched = picking ? rows.filter(row => matches(row.group, picks)).length : 0;
+    useEffect(() => {
+        setOpened({});
+        setPaging(previous => ({ ...previous, matched, barren: 0 }));
+        if (!picking && !selectedMedia && rows.length) setSelectedMedia(toPlayer(rows[0].group, { id: ++selections }));
+    }, [picksKey]);
+
+    // Count the pages that brought nothing picked. They add no rows, so asking
+    // for more on reaching the end of the list would not stop. Counted while
+    // rendering, so that it is known before the next page is asked for.
+    if (paging.lastKey !== list.lastKey) {
+        const barren = !list.lastKey || !list.clips.length || matched > paging.matched ? 0 : paging.barren + 1;
+        setPaging({ lastKey: list.lastKey, matched, barren });
+    }
 
     const handleSelectMedia = (group) => {
         watched.markEvent(group);
@@ -93,6 +151,12 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         rows.filter(item => !isSeen(item)).forEach(item => item.group.forEach(e => keptRef.current.add(e.object_key)));
     }
     const shownList = onlyUnwatched ? rows.filter(({ group }) => group.some(e => keptRef.current.has(e.object_key))) : rows;
+    // What is on screen: events, and the lines the others fold into
+    const entries = foldRows(shownList, picks, opened, selectedRow?.key, dayOf);
+    const setFold = (fold) => setOpened(previous => ({
+        ...previous,
+        ...Object.fromEntries(fold.rows.map(row => [row.key, !fold.open])),
+    }));
     const showOnlyUnwatched = (only) => {
         keptRef.current = new Set();
         place.clearNew();
@@ -101,7 +165,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
 
     // Newer / Older in the player step through the events in the list, from the
     // selected one's place in time
-    const shownKeys = new Set(shownList.map(item => item.key));
+    const shownKeys = new Set(entries.filter(entry => entry.row).map(entry => entry.row.key));
     const isShown = (item) => shownKeys.has(item.key);
     const newerItem = selectedIndex < 0 ? undefined : rows.slice(0, selectedIndex).reverse().find(isShown);
     const olderItem = selectedIndex < 0 ? undefined : rows.slice(selectedIndex + 1).find(isShown);
@@ -138,19 +202,34 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
     }, [selectedMedia]);
 
     const { updatedAt, refreshing, loading, error, lastKey, reachedEnd } = list;
+    // Events are here and none has what was picked
+    const noMatch = picking && rows.length > 0 && !matched;
     useEffect(() => {
-        onStatus?.({ updatedAt, refreshing, hasNewer, hasOlder, onlyUnwatched, seenVideos: watched.seenVideos });
-    }, [updatedAt, refreshing, hasNewer, hasOlder, onlyUnwatched, watched.seenVideos, onStatus]);
+        onStatus?.({ updatedAt, refreshing, hasNewer, hasOlder, onlyUnwatched, seenVideos: watched.seenVideos, noMatch });
+    }, [updatedAt, refreshing, hasNewer, hasOlder, onlyUnwatched, watched.seenVideos, noMatch, onStatus]);
 
     const pull = usePullToRefresh(listRef, list.refresh, refreshing);
 
     // Filtering to unwatched shortens the list, which must not page through all of
     // history by itself; older events are then asked for with a button
+    const held = (onlyUnwatched && rows.length > 0) || (picking && paging.barren >= BARREN_PAGES);
     useLoadAhead(sentinelRef, {
         lastKey, loading, error,
-        hold: onlyUnwatched && rows.length > 0,
+        hold: held,
         loadMore: list.loadOlder,
     });
+    const loadOlder = () => {
+        setPaging(previous => ({ ...previous, barren: 0 }));
+        list.loadOlder();
+    };
+
+    let checked = `Checked the ${rows.length} events loaded.`;
+    if (onlyUnwatched && !shownList.length) {
+        checked = `Nothing unwatched in the ${rows.length} events loaded.`;
+    } else if (picking && !matched) {
+        const names = KINDS.filter(kind => picks.includes(kind.id)).map(kind => kind.name.toLowerCase());
+        checked = `No ${names.join(' or ')} in the ${rows.length} events loaded.`;
+    }
 
     let lastDay = null;
 
@@ -174,27 +253,40 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
             <div className="list-filter" role="group" aria-label="Show">
                 <button type="button" aria-pressed={!onlyUnwatched} onClick={() => showOnlyUnwatched(false)}>All</button>
                 <button type="button" aria-pressed={onlyUnwatched} onClick={() => showOnlyUnwatched(true)}>Not watched</button>
+                <DetectionButton picks={picks} onOpen={onOpenPicks} />
             </div>
             <div className="new-events" aria-live="polite">
                 {place.newCount > 0 && (
                     <button type="button" onClick={place.showNew}>↑ {place.newCount} new {place.newCount === 1 ? 'event' : 'events'}</button>
                 )}
             </div>
-            {shownList.map((item) => {
-                const { key, group } = item;
-                const day = dayLabel(group[0].event_ts);
+            {entries.map(({ row: item, folded, fold }) => {
+                const day = dayOf((fold ? fold.rows[0] : item).group);
                 const heading = day !== lastDay ? <h2 className="day-heading">{day}</h2> : null;
                 lastDay = day;
 
+                if (fold) {
+                    return (
+                        <React.Fragment key={`fold-${fold.rows[0].key}`}>
+                            {heading}
+                            <button type="button" className="fold-row" aria-expanded={fold.open} onClick={() => setFold(fold)}>
+                                <span aria-hidden="true">{fold.open ? '▾' : '▸'}</span>
+                                <span>{describeHidden(fold.rows.map(row => row.group))}</span>
+                            </button>
+                        </React.Fragment>
+                    );
+                }
+
                 return (
-                    <React.Fragment key={key}>
+                    <React.Fragment key={item.key}>
                         {heading}
                         <EventCard
-                            event={group}
+                            event={item.group}
                             onSelectMedia={handleSelectMedia}
                             isSelected={item === selectedRow}
                             isSeen={isSeen(item)}
                             compact={compact}
+                            folded={folded}
                             nearby={item === selectedRow ? nearby : undefined}
                         />
                     </React.Fragment>
@@ -214,10 +306,10 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
                     </button>
                 </div>
             )}
-            {onlyUnwatched && !loading && !error && lastKey && rows.length > 0 && (
+            {held && !loading && !error && lastKey && rows.length > 0 && (
                 <div className="timeline-end">
-                    <p>{shownList.length ? 'Checked' : 'Nothing unwatched in'} the {rows.length} events loaded.</p>
-                    <button type="button" className="retry-button" onClick={list.loadOlder}>Load older events</button>
+                    <p>{checked}</p>
+                    <button type="button" className="retry-button" onClick={loadOlder}>Load older events</button>
                 </div>
             )}
             {!loading && !error && reachedEnd && (

@@ -1,14 +1,17 @@
 import React from 'react';
+import { PersonIcon } from './Icons';
+import { describe } from '../detections';
 
 // Camera names a narrow row has room for before it counts the rest
 const COMPACT_NAMES = 2;
 
-// One event in the list: thumbnail, cameras, time, how many clips, and a dot
-// while anything in it is unwatched. What has been watched is ticked clip by
-// clip under the video.
+// One event in the list: thumbnail, cameras, time, how many clips, what was
+// seen in them, and a dot while anything in it is unwatched. What has been
+// watched is ticked clip by clip under the video.
 // compact: a phone, with less room in the row.
+// folded: shown by opening a folded line
 // nearby: where the row leads to the other cameras: { count, onOpen }
-const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, compact = false, nearby }) => {
+const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, compact = false, folded = false, nearby }) => {
     const firstEvent = eventGroup[0];
     const eventDate = new Date(firstEvent.event_ts);
     const uniqueCameras = Array.from(new Set(eventGroup.map(e => e.camera_name))).filter(Boolean);
@@ -19,8 +22,9 @@ const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, compa
         !isSeen && 'unwatched',
         uniqueCameras.length > 1 && 'multi-camera',
     ].filter(Boolean).join(' ');
-    const rowClassName = ['event-row', compact && 'compact', isSelected && 'selected', !isSeen && 'unwatched']
+    const rowClassName = ['event-row', compact && 'compact', isSelected && 'selected', !isSeen && 'unwatched', folded && 'folded']
         .filter(Boolean).join(' ');
+    const found = describe(eventGroup);
 
     const shownCameras = compact ? uniqueCameras.slice(0, COMPACT_NAMES) : uniqueCameras;
     const unshown = uniqueCameras.length - shownCameras.length;
@@ -59,6 +63,10 @@ const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, compa
                             {eventDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                         </span>
                         {compact && <span> · {clipCount}</span>}
+                    </span>
+                    <span className="event-card-found">
+                        {found.person && <span className="found-person"><PersonIcon /> Person</span>}
+                        {found.text && <span className={found.known || found.person ? 'found-text' : 'found-text none'}>{found.text}</span>}
                     </span>
                 </span>
                 {!isSeen && <span className="visually-hidden">Not watched</span>}
