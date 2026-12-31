@@ -222,6 +222,9 @@ function App() {
         setUserToken(null);
         setUser(null);
         localStorage.removeItem('user');
+        // What this person watched is not for the next one. The server keeps it
+        // and sends it back when they sign in again.
+        ['viewedEvents', 'viewedVideos', 'viewedVideosTimestamp'].forEach(key => localStorage.removeItem(key));
         setCameras([]);
         setFilters({});
         setFilterOrder([]);

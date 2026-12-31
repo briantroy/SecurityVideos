@@ -139,6 +139,8 @@ describe('App', () => {
     });
 
     fetch.mockResolvedValueOnce({ ok: true });
+    const history = ['viewedEvents', 'viewedVideos', 'viewedVideosTimestamp'];
+    history.forEach(key => localStorage.setItem(key, '["seen"]'));
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Account and appearance' })[0]);
     fireEvent.click(screen.getByText('Sign Out'));
@@ -146,6 +148,8 @@ describe('App', () => {
     await waitFor(() => {
       expect(screen.getByText('Please sign in to continue.')).toBeInTheDocument();
     });
+    // What this person watched does not stay for the next one
+    history.forEach(key => expect(localStorage.getItem(key)).toBeNull());
   });
 
   test('shows one message when the session ends, leading to sign-in', async () => {

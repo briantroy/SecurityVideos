@@ -1,0 +1,18 @@
+{
+  "UserSeenVideos_v2": {"httpMethod": "GET", "headers": {}, "pathParameters": {"userId": "deploy-check%40example.com"}},
+  "authLogout": {"httpMethod": "POST", "headers": {}},
+  "authStatus": {"httpMethod": "GET", "headers": {"cookie": "session_token=deploy-check"}},
+  "camera-images-api_v2": {"httpMethod": "GET", "headers": {}, "queryStringParameters": {"num_results": "1"}},
+  "camera_batteries": {"httpMethod": "GET", "path": "/battery/latest", "headers": {}},
+  "camera_temperatures": {"httpMethod": "GET", "path": "/temperatures/latest", "headers": {}},
+  "gAppsFamilyAuthenticator": {"authorizationToken": "deploy-check"},
+  "getCameraNamesv2": {"httpMethod": "GET", "headers": {}},
+  "googleIDTokentoJWT": {"httpMethod": "POST", "headers": {}, "body": "{}"},
+  "internalJWTAuthenticator": {"headers": {"cookie": "session_token=deploy-check"}, "methodArn": "arn:aws:execute-api:us-east-1:000000000000:deploy-check/v4/GET/deploy-check"},
+  "last5Videos_v3": {"httpMethod": "GET", "headers": {}, "queryStringParameters": {"num_results": "1"}},
+  "optionsCORSHandler": {"httpMethod": "OPTIONS", "headers": {}},
+  "security-image-labels-api_v2": {"httpMethod": "GET", "headers": {}},
+  "security-image-upload-processor-rekognition": {},
+  "security_cam_video_added": {},
+  "video-event-view": {"httpMethod": "GET", "headers": {}}
+}

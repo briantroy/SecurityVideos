@@ -1,6 +1,29 @@
 # Lambda functions
 
-Copies of the code running in AWS (us-east-1) as of 2026-12-29. Each folder is named after its Lambda function, and each downloaded package matched Lambda's SHA-256 checksum. Editing a file here does not deploy it.
+Copies of the code running in AWS (us-east-1) as of 2026-12-29. Each folder is named after its Lambda function, and each downloaded package matched Lambda's SHA-256 checksum. Editing a file here does not deploy it; the script below does.
+
+## Deploying
+
+`scripts/deploy-lambdas.sh` puts this code live. Run it yourself, from a clone of this repo, with your own AWS sign-in. Nothing in GitHub can reach AWS. It needs `aws`, `curl`, `git` and `python3`.
+
+```bash
+git clone https://github.com/briantroy/SecurityVideos.git   # the first time
+git pull
+./scripts/deploy-lambdas.sh                                 # what differs from live; changes nothing
+./scripts/deploy-lambdas.sh apply                           # upload it, after you type yes
+./scripts/deploy-lambdas.sh apply camera_temperatures       # only the functions named
+./scripts/deploy-lambdas.sh restore ~/lambda-backups/<time> # put back what apply replaced
+```
+
+- **Code only.** Settings, environment variables, layers, routes, triggers and permissions are still changed by hand, and the script does not create functions.
+- **Merged code only.** `apply` needs a clean checkout at the latest `development` or `master` on GitHub.
+- **Checked.** It saves the live code first. After each upload it calls the function with its request in [deploy-checks.json](deploy-checks.json), and confirms the API still refuses anyone who is not signed in. If either fails, it puts the old code back and stops.
+- **Changes made in AWS are kept.** A function whose live code was never in this repo is left alone. `FORCE="name"` replaces it anyway.
+- **The API check can be skipped** with `IGNORE_API=1`: to deploy a fix while the API is failing, or a change that is meant to alter how it answers.
+
+The test requests write nothing. The two upload processors fail on theirs straight away, so each deploy of one adds errors to its CloudWatch figures.
+
+A new function needs a folder here and an entry in `deploy-checks.json`, which must be a request that changes nothing. To test the script: `python3 scripts/tests/test_deploy_lambdas.py`.
 
 ## Changed since the first copy
 

@@ -89,9 +89,11 @@ describe('API functions', () => {
       const result = await getEvents('latest', {}, 'test@example.com');
 
       expect(fetch).toHaveBeenCalledTimes(2);
-      expect(result._serverViewedData).toBeDefined();
-      expect(result._serverViewedData.viewedEvents).toEqual(['event1']);
-      expect(result._serverViewedData.viewedVideos).toEqual(['video1']);
+      const watched = await result.watched;
+      expect(watched.viewedEvents).toEqual(['event1']);
+      expect(watched.viewedVideos).toEqual(['video1']);
+      // Recorded by the caller once it has used the answer, not before
+      expect(localStorage.getItem('viewedVideosTimestamp')).toBeNull();
     });
 
     test('handles 404 when user has no viewed videos yet', async () => {
@@ -110,7 +112,27 @@ describe('API functions', () => {
       const result = await getEvents('latest', {}, 'test@example.com');
 
       expect(fetch).toHaveBeenCalledTimes(2);
-      expect(result._serverViewedData).toBeUndefined();
+      expect(await result.watched).toBeNull();
+    });
+
+    test('does not hold the events back for what has been watched', async () => {
+      fetch
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ Items: ['an event'] }) })
+        .mockReturnValueOnce(new Promise(() => {})); // never answers
+
+      const result = await getEvents('latest', {}, 'test@example.com');
+
+      expect(result.Items).toEqual(['an event']);
+    });
+
+    test('reads send no headers, so the browser need not ask permission first', async () => {
+      fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ Items: [] }) });
+
+      const result = await getEvents('latest', {}, 'test@example.com');
+      await result.watched;
+
+      expect(fetch).toHaveBeenCalledTimes(2);
+      fetch.mock.calls.forEach(([, options]) => expect(options.headers).toBeUndefined());
     });
   });
 

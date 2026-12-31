@@ -130,6 +130,104 @@ describe('Timeline', () => {
     expect(screen.queryByRole('button', { name: /new event/ })).not.toBeInTheDocument();
   });
 
+  describe('watched history, which arrives after the list', () => {
+    const user = { email: 'someone@example.com' };
+    let answer; // hands over the watched history
+    beforeEach(() => {
+      localStorage.clear();
+      const watched = new Promise(resolve => { answer = (value) => React.act(async () => resolve(value)); });
+      getEvents.mockResolvedValue({ Items: items, LastEvaluatedKey: null, watched });
+    });
+    const complete = (viewedVideos) => ({ viewedEvents: [], viewedVideos, timestamp: '2026-01-01T00:00:00Z', isIncremental: false });
+    const show = async () => {
+      render(<Timeline scope="latest" selectedMedia={null} setSelectedMedia={() => {}} navRef={nav} user={user} />);
+      await screen.findByText('Four');
+    };
+
+    test('the events show at once, and the marks fill in', async () => {
+      await show();
+      expect(rows()).toEqual(['One', 'Two', 'Three', 'Four']);
+      React.act(() => nav.current.showOnlyUnwatched(true));
+      expect(rows()).toEqual(['One', 'Two', 'Three', 'Four']);
+
+      await answer(complete(['v2', 'v3']));
+
+      // Including in the "Not watched" list, which was already showing them
+      expect(rows()).toEqual(['One', 'Four']);
+      expect(localStorage.getItem('viewedVideosTimestamp')).toBe('2026-01-01T00:00:00Z');
+    });
+
+    test('a video watched while waiting stays watched', async () => {
+      localStorage.setItem('viewedVideos', JSON.stringify(['old']));
+      await show();
+      React.act(() => nav.current.markVideo(items[0]));
+
+      await answer(complete(['v2']));
+
+      // The complete answer replaced the old mark, and kept the new one
+      expect(JSON.parse(localStorage.getItem('viewedVideos')).sort()).toEqual(['v1', 'v2']);
+    });
+
+    test('an answer that arrives after signing out is left alone', async () => {
+      const { unmount } = render(<Timeline scope="latest" selectedMedia={null} setSelectedMedia={() => {}} navRef={nav} user={user} />);
+      await screen.findByText('Four');
+      unmount();
+
+      await answer(complete(['v2']));
+
+      expect(localStorage.getItem('viewedVideos')).toBeNull();
+      expect(localStorage.getItem('viewedVideosTimestamp')).toBeNull();
+    });
+  });
+
+  describe('checking for new events', () => {
+    const at = (time) => new Date(time).getTime();
+    const clip = (name, time, date) => ({ object_key: name, camera_name: name, event_ts: at(time), capture_date: date, video_name: `${name}.mp4`, uri: `${name}.mp4` });
+    const late = clip('Late', '2026-03-09T23:50:00', '2026-03-09');
+    const missed = clip('Missed', '2026-03-09T23:58:00', '2026-03-09');
+    const after = clip('After', '2026-03-10T00:05:00', '2026-03-10');
+    const answers = (...pages) => pages.forEach(Items => getEvents.mockResolvedValueOnce({ Items, LastEvaluatedKey: null }));
+    const asked = () => getEvents.mock.calls.map(([, options]) => [options.video_date, options.newer_than_ts]);
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-03-09T23:55:00'));
+      getEvents.mockReset();
+    });
+    afterEach(() => jest.useRealTimers());
+
+    const open = async (...first) => {
+      answers(first);
+      render(<Harness />);
+      await React.act(async () => {});
+      getEvents.mockClear();
+    };
+
+    test('asks for every day since the newest video', async () => {
+      await open(late);
+      jest.setSystemTime(new Date('2026-03-10T00:10:00'));
+      answers([missed], [after]);
+
+      await React.act(async () => { nav.current.refresh(); });
+
+      expect(asked()).toEqual([['2026-03-09', late.event_ts], ['2026-03-10', late.event_ts]]);
+      expect(rows()).toEqual(['After', 'Missed', 'Late']);
+    });
+
+    test('by itself, asks from the newest video it has by then', async () => {
+      await open(late);
+      answers([missed], []); // by then it is the next day, so two days are asked about
+      await React.act(async () => { jest.advanceTimersByTime(300000); });
+      expect(rows()).toEqual(['Missed', 'Late']);
+      getEvents.mockClear();
+      answers([], []);
+
+      await React.act(async () => { jest.advanceTimersByTime(300000); });
+
+      expect(asked()[0]).toEqual(['2026-03-09', missed.event_ts]);
+    });
+  });
+
   describe('in a group, where an event has several videos', () => {
     // Two cameras within a minute of each other make one event
     const event = [
