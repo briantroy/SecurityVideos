@@ -4,7 +4,7 @@ frontend:
         preBuild:
             commands:
                 - "cat /etc/os-release | head -2"
-                - "nvm install 22"
+                - "nvm install --skip-default-packages 22"
         build:
             commands:
                 - "node --version"

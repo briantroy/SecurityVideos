@@ -206,21 +206,22 @@ describe('Timeline', () => {
     test('asks for every day since the newest video', async () => {
       await open(late);
       vi.setSystemTime(new Date('2026-03-10T00:10:00'));
-      answers([missed], [after]);
+      answers([missed], [after], []);
 
       await React.act(async () => { nav.current.refresh(); });
 
-      expect(asked()).toEqual([['2026-03-09', late.event_ts], ['2026-03-10', late.event_ts]]);
+      // And the day after today, which the cameras may have reached
+      expect(asked()).toEqual([['2026-03-09', late.event_ts], ['2026-03-10', late.event_ts], ['2026-03-11', late.event_ts]]);
       expect(rows()).toEqual(['After', 'Missed', 'Late']);
     });
 
     test('by itself, asks from the newest video it has by then', async () => {
       await open(late);
-      answers([missed], []); // by then it is the next day, so two days are asked about
+      answers([missed], [], []); // by then it is the next day, so three days are asked about
       await React.act(async () => { vi.advanceTimersByTime(300000); });
       expect(rows()).toEqual(['Missed', 'Late']);
       getEvents.mockClear();
-      answers([], []);
+      answers([], [], []);
 
       await React.act(async () => { vi.advanceTimersByTime(300000); });
 
@@ -259,6 +260,109 @@ describe('Timeline', () => {
 
       expect(document.querySelectorAll('.event-card')).toHaveLength(0);
       expect(screen.getByText('Nothing unwatched')).toBeInTheDocument();
+    });
+  });
+
+  describe('the cameras being in another time zone', () => {
+    const at = (time) => new Date(time).getTime();
+    const clip = (name, time) => ({ object_key: name, camera_name: name, event_ts: at(time), video_name: `${name}.mp4`, uri: `${name}.mp4` });
+    const page = (...Items) => ({ Items, LastEvaluatedKey: null });
+    const asked = () => getEvents.mock.calls.map(([, options]) => options);
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-03-09T22:30:00'));
+      getEvents.mockReset();
+    });
+    afterEach(() => vi.useRealTimers());
+
+    test('the list is read back from the day after this device’s', async () => {
+      getEvents.mockResolvedValue(page());
+      render(<Harness />);
+      await React.act(async () => {});
+
+      expect(asked()[0].video_date).toBe('2026-03-10');
+    });
+
+    test('a date search looks at the next day too, and shows nothing after the time', async () => {
+      const search = at('2026-03-09T21:00:00');
+      getEvents.mockImplementation(async (_, options) => (options.newer_than_ts
+        ? page(clip('NextDay', '2026-03-09T20:59:00'), clip('TooLate', '2026-03-09T21:05:00'))
+        : page(clip('Later', '2026-03-09T21:10:00'), clip('Earlier', '2026-03-09T20:00:00'))));
+
+      render(<Harness scope={`search:${search}`} />);
+      await React.act(async () => {});
+
+      expect(asked().map(options => [options.video_date, options.older_than_ts])).toEqual(
+        expect.arrayContaining([['2026-03-09', search], ['2026-03-10', undefined]]));
+      expect(rows()).toEqual(['NextDay', 'Earlier']);
+    });
+
+    test('checking a date search in the past asks for nothing', async () => {
+      getEvents.mockResolvedValue(page(clip('Earlier', '2026-03-09T20:00:00')));
+      render(<Harness scope={`search:${at('2026-03-09T21:00:00')}`} />);
+      await React.act(async () => {});
+      getEvents.mockClear();
+
+      await React.act(async () => { nav.current.refresh(); });
+
+      expect(getEvents).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('an event that arrives in two answers', () => {
+    const at = (seconds, camera) => ({ object_key: camera, camera_name: camera, event_ts: now - seconds * 1000, video_name: `${camera}.mp4`, uri: `${camera}.mp4` });
+    const porch = at(600, 'Porch');
+    const door = at(620, 'Door');
+    const gate = at(580, 'Gate');
+    const cards = () => [...document.querySelectorAll('.event-card')].map(card =>
+      [...card.querySelectorAll('.camera-chip')].map(chip => chip.textContent));
+
+    let player; // what the player has been given
+    function Watching() {
+      const [selected, setSelected] = useState(null);
+      player = selected;
+      return (
+        <div className="timeline-panel">
+          <Timeline scope="filter:Front" selectedMedia={selected} setSelectedMedia={setSelected} user={null} navRef={nav} />
+        </div>
+      );
+    }
+
+    beforeEach(() => {
+      localStorage.clear();
+      getEvents.mockReset();
+    });
+
+    test('is one event when a page ends in the middle of it', async () => {
+      getEvents
+        .mockResolvedValueOnce({ Items: [porch], LastEvaluatedKey: { event_ts: porch.event_ts } })
+        .mockResolvedValueOnce({ Items: [door], LastEvaluatedKey: null });
+      render(<Watching />);
+      await screen.findByText('Porch');
+      // jsdom has no layout to scroll, so the older page is asked for by button
+      fireEvent.click(screen.getByRole('button', { name: 'Not watched' }));
+      await React.act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Load older events' })); });
+
+      expect(cards()).toEqual([['Door', 'Porch']]);
+    });
+
+    test('reaches the player when a clip joins the event on screen', async () => {
+      getEvents.mockResolvedValueOnce({ Items: [porch, door], LastEvaluatedKey: null });
+      render(<Watching />);
+      await screen.findByText('Porch');
+      const first = player;
+
+      getEvents.mockResolvedValue({ Items: [], LastEvaluatedKey: null });
+      getEvents.mockResolvedValueOnce({ Items: [gate], LastEvaluatedKey: null });
+      await React.act(async () => { nav.current.refresh(); });
+
+      expect(cards()).toEqual([['Door', 'Porch', 'Gate']]);
+      expect(document.querySelector('.event-card.selected')).not.toBeNull();
+      expect(player.map(clip => clip.camera_name)).toEqual(['Door', 'Porch', 'Gate']);
+      // The same event still, not another one picked
+      expect(player.id).toBe(first.id);
+      expect(player.autoplay).toBe(first.autoplay);
     });
   });
 });
