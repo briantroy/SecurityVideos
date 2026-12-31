@@ -78,10 +78,8 @@ const fetchFromApi = async (endpoint, params = {}) => {
 
     const response = await apiFetch(url, {
         method: 'GET',
-        credentials: 'include', // Send cookies (JWT)
-        headers: {
-            "Content-Type": "application/json"
-        }
+        credentials: 'include' // Send cookies (JWT)
+        // No headers on reads: one would make the browser send a preflight first
     });
 
     if (!response.ok) {
@@ -125,13 +123,39 @@ export const saveCameraConfig = async (cameras, filters) => {
 };
 
 /**
+ * What the user has watched: everything, or what is new since the last answer
+ * that was put to use (the caller records that as viewedVideosTimestamp).
+ * @param {string} userId - The user identifier.
+ * @returns {Promise<object|null>} - null if there is nothing, or it could not be had
+ */
+const getWatched = async (userId) => {
+    try {
+        let since = localStorage.getItem('viewedVideosTimestamp');
+        // If timestamp is older than 24 hours, treat it as a first request
+        if (since && Date.now() - new Date(since).getTime() > 24 * 60 * 60 * 1000) {
+            since = null;
+        }
+
+        const data = await getViewedVideos(userId, since);
+        return data && {
+            viewedEvents: data.viewedEvents || [],
+            viewedVideos: data.viewedVideos || [],
+            timestamp: data.timestamp,
+            isIncremental: since !== null // Track if this was an incremental update
+        };
+    } catch (error) {
+        console.warn('Failed to fetch viewed videos:', error);
+        return null;
+    }
+};
+
+/**
  * Fetches events based on the specified scope (latest, camera, or filter).
  * @param {string} scope - The scope of events to fetch ('latest', a camera name, or 'filter:filter_name').
  * @param {object} options - Additional options like 'older_than_ts' for pagination.
- * @param {string} userId - Optional user identifier to fetch viewed videos/events data from server.
- * @returns {Promise<object>}
- *
- *
+ * @param {string} userId - Optional user identifier to also fetch what they have watched.
+ * @returns {Promise<object>} - The events. With a userId, `watched` is a promise
+ * of what that user has watched: the events are not held back for it.
  */
 export const getEvents = async (scope, options = {}, userId = null) => {
     let endpoint = '/lastfive';
@@ -145,45 +169,12 @@ export const getEvents = async (scope, options = {}, userId = null) => {
         }
     }
 
-    const result = await fetchFromApi(endpoint, params);
+    const events = fetchFromApi(endpoint, params);
+    // Asked for alongside the events, not after them
+    const watched = userId ? getWatched(userId) : null;
 
-    // Fetch viewed videos from server after fetching events
-    if (userId) {
-        try {
-            // Retrieve the last stored timestamp for incremental updates
-            let lastTimestamp = localStorage.getItem('viewedVideosTimestamp');
-
-            // If timestamp is older than 24 hours, treat it as a first request
-            if (lastTimestamp) {
-                const timestampAge = Date.now() - new Date(lastTimestamp).getTime();
-                const twentyFourHours = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
-                if (timestampAge > twentyFourHours) {
-                    lastTimestamp = null; // Discard stale timestamp
-                }
-            }
-
-            const viewedData = await getViewedVideos(userId, lastTimestamp);
-
-            // If server has viewed data, attach it to the result
-            if (viewedData) {
-                result._serverViewedData = {
-                    viewedEvents: viewedData.viewedEvents || [],
-                    viewedVideos: viewedData.viewedVideos || [],
-                    timestamp: viewedData.timestamp,
-                    isIncremental: lastTimestamp !== null // Track if this was an incremental update
-                };
-
-                // Store the new timestamp for future incremental updates
-                if (viewedData.timestamp) {
-                    localStorage.setItem('viewedVideosTimestamp', viewedData.timestamp);
-                }
-            }
-        } catch (error) {
-            console.warn('Failed to fetch viewed videos:', error);
-            // Don't fail the main request if fetching viewed data fails
-        }
-    }
-
+    const result = await events;
+    if (watched) result.watched = watched;
     return result;
 };
 
@@ -217,10 +208,7 @@ export const getViewedVideos = async (userId, since = null) => {
 
     const response = await apiFetch(url, {
         method: 'GET',
-        credentials: 'include', // Send cookies (JWT)
-        headers: {
-            'Content-Type': 'application/json'
-        }
+        credentials: 'include' // Send cookies (JWT)
     });
 
     // Handle 404 as "no viewed data yet" - this is expected for new users

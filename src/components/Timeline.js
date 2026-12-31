@@ -3,6 +3,7 @@ import EventCard from './EventCard';
 import usePullToRefresh from '../hooks/usePullToRefresh';
 import { getEvents, markVideoAsViewed as apiMarkVideoAsViewed, markEventAsViewed as apiMarkEventAsViewed } from '../api';
 import { isSearch, searchTime } from '../scopes';
+import { dayName, daysToCheck, eventsSince, newestOf } from '../newEvents';
 import { dayLabel } from '../timeLabels';
 
 const groupEvents = (events) => {
@@ -44,6 +45,10 @@ const AT_TOP_PX = 8;
 // Stored instead of a message when the session has ended, which App reports
 const SIGNED_OUT = 'signed-out';
 
+const storedList = (key) => JSON.parse(localStorage.getItem(key) || '[]');
+// What this device has as watched, for telling apart marks made later
+const watchedHere = () => ({ viewedEvents: storedList('viewedEvents'), viewedVideos: storedList('viewedVideos') });
+
 // navRef receives { refresh, newer, older, markVideo } for the header and the
 // player; onStatus reports what those controls should show
 const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStatus, onBackToLive, compact, nearby }) => {
@@ -58,7 +63,6 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         const saved = localStorage.getItem('viewedVideos');
         return saved ? JSON.parse(saved) : [];
     });
-    const [renderTrigger, setRenderTrigger] = useState(0); // Force re-render when viewed data changes
     const [nextToken, setNextToken] = useState(null); // legacy: event_ts only (kept for minimal changes)
     const [lastKey, setLastKey] = useState(null); // full LastEvaluatedKey from API { event_ts, video_date }
     const [loading, setLoading] = useState(false);
@@ -67,8 +71,12 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
     const videoDateRef = useRef(videoDate);
     const [zeroEntryCount, setZeroEntryCount] = useState(0);
     const [reachedEnd, setReachedEnd] = useState(false);
-    // Store the first event_ts for each scope for later use
-    const [firstEventTsByScope, setFirstEventTsByScope] = useState({});
+    // The newest video on screen and when the view was last up to date
+    const newestRef = useRef(null);
+    const refreshingRef = useRef(null); // number of the view being checked for new events
+    const refreshRef = useRef(null);
+    const mountedRef = useRef(false);
+    const rowsRef = useRef([]); // the events loaded, for use outside rendering
     const [refreshing, setRefreshing] = useState(false);
     const [updatedAt, setUpdatedAt] = useState(null);
     const autoRefreshTimer = useRef(null);
@@ -107,14 +115,48 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         setZeroEntryCount(0);
         groupKeySetRef.current = new Set();
         keptRef.current = new Set();
+        newestRef.current = null;
         setNewCount(0);
         loadEvents(false, new Date(), 0);
     };
 
     useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
+
+    useEffect(() => {
         setOnlyUnwatched(false);
         resetAndLoad();
     }, [scope]);
+
+    // Watched marks arrive after the events do. `before` is what was marked when
+    // they were asked for, so that marks made while waiting are not lost.
+    const applyWatched = (watched, before) => {
+        // Signed out, or this list has been replaced: leave them for the next ask
+        if (!watched || !mountedRef.current) return;
+
+        const merge = (key, setList) => setList(() => {
+            const here = storedList(key);
+            // A complete answer replaces what was here when it was asked for
+            const kept = watched.isIncremental ? here : here.filter(id => !before[key].includes(id));
+            const next = [...new Set([...kept, ...watched[key]])];
+            localStorage.setItem(key, JSON.stringify(next));
+            return next;
+        });
+        merge('viewedEvents', setSeenGroups);
+        merge('viewedVideos', setSeenVideos);
+        if (watched.timestamp) localStorage.setItem('viewedVideosTimestamp', watched.timestamp);
+
+        // With "Not watched" on, drop what turns out to have been watched elsewhere
+        const known = new Set([...before.viewedVideos, ...watched.viewedVideos]);
+        const elsewhere = new Set(watched.viewedVideos.filter(id => !before.viewedVideos.includes(id)));
+        rowsRef.current.forEach(({ key, group }) => {
+            if (group.some(e => elsewhere.has(e.object_key)) && group.every(e => known.has(e.object_key))) {
+                keptRef.current.delete(key);
+            }
+        });
+    };
 
     // Main event loading logic
     const loadEvents = (loadMore = false, dateArg, zeroTriesArg) => {
@@ -172,37 +214,14 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
 
         // Pass userId to fetch viewed data from server
         const userId = user ? user.email : null;
+        const before = watchedHere();
+        const startedAt = Date.now();
 
         getEvents(actualScope, options, userId)
             .then(data => {
+                // Before the view check: what has been watched is not tied to a view
+                data.watched?.then(watched => applyWatched(watched, before));
                 if (viewRef.current !== view) return;
-
-                // Handle viewed data from server
-                if (data._serverViewedData) {
-                    const serverData = data._serverViewedData;
-
-                    let finalEvents, finalVideos;
-
-                    if (serverData.isIncremental) {
-                        // Incremental update: merge with existing data
-                        const existingEvents = JSON.parse(localStorage.getItem('viewedEvents') || '[]');
-                        const existingVideos = JSON.parse(localStorage.getItem('viewedVideos') || '[]');
-
-                        finalEvents = [...new Set([...existingEvents, ...(serverData.viewedEvents || [])])];
-                        finalVideos = [...new Set([...existingVideos, ...(serverData.viewedVideos || [])])];
-                    } else {
-                        // Full refresh: overwrite with server data
-                        finalEvents = serverData.viewedEvents || [];
-                        finalVideos = serverData.viewedVideos || [];
-                    }
-
-                    setSeenGroups(finalEvents);
-                    setSeenVideos(finalVideos);
-                    localStorage.setItem('viewedEvents', JSON.stringify(finalEvents));
-                    localStorage.setItem('viewedVideos', JSON.stringify(finalVideos));
-                    // Force re-render of existing event cards with updated viewed state
-                    setRenderTrigger(prev => prev + 1);
-                }
 
                 if (!loadMore) setUpdatedAt(Date.now());
                 const count = data.Items.length;
@@ -254,10 +273,8 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
                     groupKeySetRef.current = new Set(incomingGroups.map(g => makeGroupKey(g)));
                     setGroupedEvents(incomingGroups);
                 }
-                // On first load, save the event_ts of the first event for this scope
-                if (firstOnScreen) {
-                    setFirstEventTsByScope(prev => ({ ...prev, [scope]: data.Items[0].event_ts }));
-                }
+                // Where checking for newer videos starts from
+                if (firstOnScreen) newestRef.current = newestOf(data.Items[0], startedAt);
                 if (firstOnScreen && incomingGroups.length > 0) {
                     // Shown but not watched until the viewer plays it
                     const preselected = [...incomingGroups[0]];
@@ -372,16 +389,38 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         else panel.scrollTop = 0;
     };
 
+    // Events recorded since the newest on screen, newest first
+    const addNewEvents = (items, actualScope) => {
+        setEvents(prev => [...items, ...prev]);
+        const incomingGroupsRaw = (actualScope === 'latest')
+            ? items.map(event => [event])
+            : groupEvents(items);
+        const batchSeen = new Set();
+        const uniqueIncoming = [];
+        for (const g of incomingGroupsRaw) {
+            const k = makeGroupKey(g);
+            if (batchSeen.has(k)) continue; // drop duplicates within batch
+            batchSeen.add(k);
+            if (groupKeySetRef.current.has(k)) continue; // drop duplicates already rendered
+            groupKeySetRef.current.add(k);
+            uniqueIncoming.push(g);
+        }
+        if (uniqueIncoming.length > 0) {
+            holdPlace(uniqueIncoming.length);
+            setGroupedEvents(prev => [...uniqueIncoming, ...prev]);
+        }
+    };
+
     // Pull-to-refresh handler
     const handlePullDown = () => {
-        const newerThanTs = firstEventTsByScope[scope];
-        if (!newerThanTs) {
+        const newest = newestRef.current;
+        if (!newest) {
             // Only reload when there is nothing on screen to lose
             if (!groupKeySetRef.current.size) resetAndLoad();
             return;
         }
         const view = viewRef.current;
-        setRefreshing(true);
+        if (refreshingRef.current === view) return; // already checking
 
         // Handle search scope
         let actualScope = scope;
@@ -393,91 +432,54 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
             actualScope = storedScope || 'latest';
         }
 
-        // Use search date if we're in search mode, otherwise use today
-        const dateToUse = searchDate || new Date();
-        const formattedDate = dateToUse.toLocaleDateString('en-CA');
-
-        const options = {
-            num_results: actualScope.startsWith('filter:') ? 100 : 50,
-            newer_than_ts: newerThanTs,
-        };
-        // Only send video_date for latest/filter, NEVER for single cameras
+        // The all-camera list is filed by day, so every day since the newest
+        // video is asked for. One camera's history is not.
+        const startedAt = Date.now();
+        let days = [null];
         if (actualScope === 'latest' || actualScope.startsWith('filter:')) {
-            options.video_date = formattedDate;
+            days = searchDate ? [dayName(searchDate)] : daysToCheck(newest, startedAt);
+            if (!days) {
+                resetAndLoad();
+                return;
+            }
         }
-        // Pass userId to fetch viewed data from server
+
+        refreshingRef.current = view;
+        setRefreshing(true);
         const userId = user ? user.email : null;
+        const before = watchedHere();
 
-        getEvents(actualScope, options, userId)
-            .then(data => {
+        eventsSince(actualScope, newest.ts, days, userId)
+            .then(({ items, watched }) => {
+                watched?.then(answer => applyWatched(answer, before));
                 if (viewRef.current !== view) return;
+                if (!items) {
+                    resetAndLoad();
+                    return;
+                }
                 setUpdatedAt(Date.now());
-                // Handle viewed data from server
-                if (data._serverViewedData) {
-                    const serverData = data._serverViewedData;
-
-                    let finalEvents, finalVideos;
-
-                    if (serverData.isIncremental) {
-                        // Incremental update: merge with existing data
-                        const existingEvents = JSON.parse(localStorage.getItem('viewedEvents') || '[]');
-                        const existingVideos = JSON.parse(localStorage.getItem('viewedVideos') || '[]');
-
-                        finalEvents = [...new Set([...existingEvents, ...(serverData.viewedEvents || [])])];
-                        finalVideos = [...new Set([...existingVideos, ...(serverData.viewedVideos || [])])];
-                    } else {
-                        // Full refresh: overwrite with server data
-                        finalEvents = serverData.viewedEvents || [];
-                        finalVideos = serverData.viewedVideos || [];
-                    }
-
-                    setSeenGroups(finalEvents);
-                    setSeenVideos(finalVideos);
-                    localStorage.setItem('viewedEvents', JSON.stringify(finalEvents));
-                    localStorage.setItem('viewedVideos', JSON.stringify(finalVideos));
-                    // Force re-render of existing event cards with updated viewed state
-                    setRenderTrigger(prev => prev + 1);
-                }
-
-                if (data.Items && data.Items.length > 0) {
-                    // Invert the items array so newest is last
-                    const invertedItems = [...data.Items].reverse();
-                    // Save event_ts of the first event in the inverted array
-                    setFirstEventTsByScope(prev => ({ ...prev, [scope]: invertedItems[0].event_ts }));
-                    // Prepend new events to the timeline in correct order
-                    setEvents(prev => [...invertedItems, ...prev]);
-                    const incomingGroupsRaw = (actualScope === 'latest')
-                        ? invertedItems.map(event => [event])
-                        : groupEvents(invertedItems);
-                    const batchSeen = new Set();
-                    const uniqueIncoming = [];
-                    for (const g of incomingGroupsRaw) {
-                        const k = makeGroupKey(g);
-                        if (batchSeen.has(k)) continue; // drop duplicates within batch
-                        batchSeen.add(k);
-                        if (groupKeySetRef.current.has(k)) continue; // drop duplicates already rendered
-                        groupKeySetRef.current.add(k);
-                        uniqueIncoming.push(g);
-                    }
-                    if (uniqueIncoming.length > 0) {
-                        holdPlace(uniqueIncoming.length);
-                        setGroupedEvents(prev => [...uniqueIncoming, ...prev]);
-                    }
-                }
+                newestRef.current = items.length
+                    ? newestOf(items[0], startedAt)
+                    : { ...newest, checkedAt: startedAt };
+                if (items.length) addNewEvents(items, actualScope);
             })
             .catch(err => {
                 console.error('Failed to fetch new events:', err);
             })
             .finally(() => {
-                if (viewRef.current === view) setRefreshing(false);
+                if (viewRef.current !== view) return;
+                refreshingRef.current = null;
+                setRefreshing(false);
             });
     };
+    // The timer below outlives the render that started it
+    refreshRef.current = handlePullDown;
 
     // Auto-refresh every 5 minutes if not watching a video
     useEffect(() => {
         autoRefreshTimer.current = setInterval(() => {
             // A date search stays as asked for
-            if (!scope.startsWith('search:')) handlePullDown();
+            if (!scope.startsWith('search:')) refreshRef.current();
         }, 300000); // 5 minutes
         return () => {
             if (autoRefreshTimer.current) {
@@ -520,7 +522,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         hiddenAtRef.current = null;
         // A date search is a fixed point in the past, so leave it alone
         if (!away || scope.startsWith('search:')) return;
-        if (away >= RELOAD_AFTER_AWAY_MS || !firstEventTsByScope[scope]) {
+        if (away >= RELOAD_AFTER_AWAY_MS || !newestRef.current) {
             resetAndLoad();
         } else {
             handlePullDown();
@@ -544,6 +546,7 @@ const Timeline = ({ scope, selectedMedia, setSelectedMedia, user, navRef, onStat
         }
         return list;
     })();
+    rowsRef.current = renderList;
 
     // An event is watched once every video in it has been
     const isSeen = ({ group }) => group.every(event => seenVideos.includes(event.object_key));
