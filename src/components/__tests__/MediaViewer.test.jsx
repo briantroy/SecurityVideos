@@ -406,4 +406,18 @@ describe('MediaViewer', () => {
       expect(screen.queryByRole('button', { name: /other cameras/ })).not.toBeInTheDocument();
     });
   });
+
+  test('marks on each clip the kinds of thing seen in it', () => {
+    const found = (label) => ({ label, moved: true });
+    const event = [
+      { ...mockEventGroup[0], objects: [found('person'), found('car'), found('truck')] },
+      { ...mockEventGroup[1], objects: [{ label: 'car', moved: false }] },
+    ];
+    const { container } = render(<MediaViewer event={event} />);
+    const [first, second] = container.querySelectorAll('.strip-clip');
+
+    expect([...first.querySelectorAll('.strip-mark')].map(mark => mark.className)).toEqual(['strip-mark person', 'strip-mark vehicle']);
+    expect(first).toHaveAttribute('aria-label', expect.stringContaining('person, car, truck'));
+    expect(second.querySelector('.strip-mark')).toBeNull();
+  });
 });

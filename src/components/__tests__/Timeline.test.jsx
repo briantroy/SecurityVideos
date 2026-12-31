@@ -182,7 +182,7 @@ describe('Timeline', () => {
 
   describe('checking for new events', () => {
     const at = (time) => new Date(time).getTime();
-    const clip = (name, time, date) => ({ object_key: name, camera_name: name, event_ts: at(time), capture_date: date, video_name: `${name}.mp4`, uri: `${name}.mp4` });
+    const clip = (name, time, date) => ({ object_key: name, camera_name: name, event_ts: at(time), capture_date: date, video_name: `${name}.mp4`, uri: `${name}.mp4`, objects: [] });
     const late = clip('Late', '2026-03-09T23:50:00', '2026-03-09');
     const missed = clip('Missed', '2026-03-09T23:58:00', '2026-03-09');
     const after = clip('After', '2026-03-10T00:05:00', '2026-03-10');
@@ -364,5 +364,174 @@ describe('Timeline', () => {
       expect(player.id).toBe(first.id);
       expect(player.autoplay).toBe(first.autoplay);
     });
+  });
+
+  describe('what was seen', () => {
+    const found = (...labels) => labels.map(label => ({ label, score: 0.8, frames: 3, moved: true }));
+    const seenOn = [
+      { ...video(1, 'One'), objects: found('car') },
+      { ...video(2, 'Two'), objects: found('person', 'dog') },
+      video(3, 'Three'),
+      { ...video(4, 'Four'), objects: found('person') },
+    ];
+    const page = (Items, key) => ({ Items, LastEvaluatedKey: key ? { event_ts: key } : null });
+    const fold = () => [...document.querySelectorAll('.fold-row span:last-child')].map(line => line.textContent);
+
+    let player; // what the player has been given
+    let pick; // changes the picks
+    function Filtering({ initial = ['person'] }) {
+      const [selected, setSelected] = useState(null);
+      const [picks, setPicks] = useState(initial);
+      player = selected;
+      pick = (next) => React.act(() => setPicks(next));
+      return (
+        <div className="timeline-panel">
+          <Timeline scope="latest" selectedMedia={selected} setSelectedMedia={setSelected} user={null} navRef={nav} picks={picks} />
+        </div>
+      );
+    }
+    const show = async (props) => {
+      render(<Filtering {...props} />);
+      await React.act(async () => {});
+    };
+
+    beforeEach(() => {
+      localStorage.clear();
+      getEvents.mockReset();
+      getEvents.mockResolvedValue(page(seenOn));
+    });
+
+    test('folds the events with nothing picked, and opens them on request', async () => {
+      await show();
+      expect(rows()).toEqual(['Two', 'Four']);
+      expect(fold()).toEqual(['1 hidden · car', '1 hidden · not checked']);
+
+      fireEvent.click(screen.getByRole('button', { name: /not checked/ }));
+      expect(rows()).toEqual(['Two', 'Three', 'Four']);
+    });
+
+    test('opens on the newest match, and steps over what is folded', async () => {
+      await show();
+      expect(selectedRow()).toBe('Two');
+
+      React.act(() => nav.current.older());
+      expect(selectedRow()).toBe('Four');
+    });
+
+    test('keeps the event in the player in sight when the picks change', async () => {
+      await show({ initial: [] });
+      expect(selectedRow()).toBe('One');
+
+      pick(['person']);
+      expect(rows()).toEqual(['One', 'Two', 'Four']);
+      expect(selectedRow()).toBe('One');
+    });
+
+    test('taking the filter off with nothing in the player puts the newest there', async () => {
+      await show({ initial: ['animal'] });
+      getEvents.mockResolvedValue(page([video(1, 'One')]));
+      pick(['other']);
+      expect(player).not.toBeNull();
+
+      pick([]);
+      expect(rows()).toEqual(['One', 'Two', 'Three', 'Four']);
+    });
+
+    test('shows nothing in the player while nothing matches', async () => {
+      await show({ initial: ['vehicle', 'other'] });
+      expect(selectedRow()).toBe('One');
+
+      getEvents.mockResolvedValue(page([video(1, 'One')]));
+      pick([]);
+      expect(player).not.toBeNull();
+    });
+
+    test('picks up what the detector finds later, without reloading the video', async () => {
+      getEvents.mockResolvedValue(page([video(1, 'One'), video(2, 'Two')]));
+      await show({ initial: [] });
+      const first = player;
+      getEvents.mockClear();
+      getEvents.mockResolvedValueOnce(page([
+        { ...video(1, 'One'), uri: 'signed-again.mp4', objects: found('person') },
+        { ...video(2, 'Two'), objects: [] },
+      ]));
+
+      await React.act(async () => { nav.current.refresh(); });
+
+      // Asked from before the oldest clip still waiting to be looked at
+      expect(getEvents.mock.calls[0][1].newer_than_ts).toBe(video(2, 'Two').event_ts - 1);
+      expect(rows()).toEqual(['One', 'Two']);
+      expect(player[0].objects).toEqual(found('person'));
+      expect(player[0].uri).toBe('v1.mp4');
+      expect(player.id).toBe(first.id);
+    });
+
+    // jsdom has no layout: say that the end of the list is on screen
+    const withEndInSight = async (run) => {
+      const spy = vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+      try {
+        await run();
+      } finally {
+        spy.mockRestore();
+      }
+    };
+
+    test('looks again each minute while filtering, for clips just recorded', async () => {
+      vi.useFakeTimers();
+      try {
+        const fresh = { ...video(0, 'Zero'), event_ts: Date.now() - 60000 };
+        getEvents.mockResolvedValue(page([fresh]));
+        await show();
+        expect(rows()).toEqual([]);
+        getEvents.mockClear();
+        getEvents.mockResolvedValue(page([{ ...fresh, objects: found('person') }]));
+
+        await React.act(async () => { vi.advanceTimersByTime(60000); });
+
+        // Once for each day that may hold videos
+        const asked = getEvents.mock.calls.length;
+        expect(asked).toBeGreaterThan(0);
+        expect(rows()).toEqual(['Zero']);
+        expect(selectedRow()).toBe('Zero');
+
+        // Nothing is waiting now
+        await React.act(async () => { vi.advanceTimersByTime(60000); });
+        expect(getEvents).toHaveBeenCalledTimes(asked);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    test('keeps reading back while there is nothing at all to show', () => withEndInSight(async () => {
+      let n = 0;
+      getEvents.mockImplementation(async () => {
+        n += 1;
+        if (n < 7) return page([], now - n * 1000);
+        return page([{ ...video(20, 'Old'), objects: found('person') }]);
+      });
+      await show();
+      for (let i = 0; i < 10; i += 1) await React.act(async () => {});
+
+      expect(rows()).toEqual(['Old']);
+    }));
+
+    test('stops paging back by itself when page after page has nothing picked', () => withEndInSight(async () => {
+      let n = 0;
+      getEvents.mockImplementation(async () => {
+        n += 1;
+        return page([{ ...video(n + 10, `Cam${n}`), objects: [] }], now - n * 1000);
+      });
+      await show();
+      for (let i = 0; i < 10; i += 1) await React.act(async () => {});
+
+      expect(getEvents).toHaveBeenCalledTimes(4);
+      expect(screen.getByText('No people in the 4 events loaded.')).toBeInTheDocument();
+      expect(player).toBeNull();
+
+      // Asking for more gets another few
+      await React.act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Load older events' })); });
+      for (let i = 0; i < 10; i += 1) await React.act(async () => {});
+      expect(getEvents).toHaveBeenCalledTimes(8);
+    }));
   });
 });

@@ -135,4 +135,17 @@ describe('EventCard', () => {
       expect(screen.queryByRole('button', { name: /nearby/ })).not.toBeInTheDocument();
     });
   });
+
+  test('says what was seen, with the person apart', () => {
+    const event = [{ ...mockEventGroup[0], objects: [{ label: 'car', moved: true }, { label: 'person', moved: false }] }];
+    const { container } = render(<EventCard {...defaultProps} event={event} />);
+    expect(container.querySelector('.found-person')).toHaveTextContent('Person');
+    expect(container.querySelector('.found-text')).toHaveTextContent('Car');
+  });
+
+  test('says when the clips have not been checked', () => {
+    const { container } = render(<EventCard {...defaultProps} />);
+    expect(container.querySelector('.found-text.none')).toHaveTextContent('Not checked');
+    expect(container.querySelector('.found-person')).toBeNull();
+  });
 });
