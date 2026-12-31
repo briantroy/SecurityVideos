@@ -133,17 +133,12 @@ def lambda_handler(event, context):
                         'body': json.dumps({'error': f'Filter "{filter_name}" has invalid operator. Must be one of: {", ".join(valid_operators)}'})
                     }
 
-            # Get existing camera metadata from S3
-            existing_data = get_s3_camera_metadata()
-
-            # Start with incoming data (overwrites existing)
-            merged_data = incoming_data.copy()
-
-            # Preserve camera-last-video from existing data in S3
-            merged_data['camera-last-video'] = existing_data.get('camera-last-video', {})
-
-            # Write the merged data to S3
-            put_s3_camera_metadata(merged_data)
+            if not save_camera_config(incoming_data):
+                return {
+                    'statusCode': 409,
+                    'headers': cors_headers,
+                    'body': json.dumps({'error': 'Camera information changed while saving. Try again.'})
+                }
 
             return {
                 'statusCode': 200,
@@ -218,11 +213,37 @@ def get_s3_camera_metadata():
     json_content = json.loads(file_content)
     return json_content
 
-def put_s3_camera_metadata(camera_info):
+def save_camera_config(incoming_data):
+    """
+    Writes the cameras and groups to camera-info.json, keeping the last video
+    times that new videos record there. The file is only replaced if it has not
+    changed since it was read. False if it kept changing.
+    """
     import boto3
     import json
+    import random
+    import time
+    from botocore.exceptions import ClientError
     bucket_name = "security-alarms-metadata"
     metadata_file = "camera-info.json"
-    s3_resource = boto3.resource('s3')
+    s3 = boto3.client('s3')
 
-    s3_resource.Object(bucket_name, metadata_file).put(Body=json.dumps(camera_info))
+    for attempt in range(1, 6):
+        current = s3.get_object(Bucket=bucket_name, Key=metadata_file)
+        existing = json.loads(current['Body'].read().decode('utf-8'))
+
+        # Start with incoming data (overwrites existing)
+        merged_data = incoming_data.copy()
+        # Preserve camera-last-video from existing data in S3
+        merged_data['camera-last-video'] = existing.get('camera-last-video', {})
+
+        try:
+            s3.put_object(Bucket=bucket_name, Key=metadata_file,
+                          Body=json.dumps(merged_data), IfMatch=current['ETag'])
+            return True
+        except ClientError as error:
+            if error.response['Error']['Code'] not in ('PreconditionFailed', 'ConditionalRequestConflict'):
+                raise
+            time.sleep(random.uniform(0, 0.1) * attempt)
+
+    return False

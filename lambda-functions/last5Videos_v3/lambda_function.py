@@ -17,6 +17,8 @@ ALLOWED_ORIGINS = {
 
 # History is considered finished after this many days in a row with no videos.
 MAX_EMPTY_DAYS = 60
+# Most videos one request returns. The app asks for up to 100.
+MAX_RESULTS = 200
 # DynamoDB applies a filter after the limit, so filtered queries read more.
 FILTERED_QUERY_LIMIT = 100
 # API Gateway gives up after 29 seconds. Stop reading early enough to answer:
@@ -69,7 +71,7 @@ def lambda_handler(event, context):
     # camera in the path (e.g., /videos/{camera})
     camera_name = path.get('camera')
 
-    num_results = max(1, to_int(qs.get('num_results'), 10))
+    num_results = min(max(1, to_int(qs.get('num_results'), 10)), MAX_RESULTS)
     older_than_ts = to_int(qs.get('older_than_ts'), None)
     newer_than_ts = to_int(qs.get('newer_than_ts'), None)
 

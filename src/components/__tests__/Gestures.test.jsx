@@ -120,7 +120,8 @@ describe('Pulling the list down', () => {
     await act(async () => {
       fireEvent.touchEnd(panel, { touches: [], changedTouches: [touch(100, 220)] });
     });
-    expect(askedForNewer()).toHaveLength(1);
+    // Today, and the day the cameras may already be in
+    expect(askedForNewer()).toHaveLength(2);
     expect(screen.getByRole('status')).toHaveTextContent('Checking for new events…');
     expect(screen.getByText('Camera 9')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('status')).toBeEmptyDOMElement());

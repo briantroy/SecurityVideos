@@ -44,10 +44,10 @@ def lambda_handler(event, context):
         id_token = data.get("id_token")
         if not id_token:
             print("fail: Missing id_token")
-            return _http_response(400, {"error": "Missing id_token"})
+            return _http_response(400, {"error": "Missing id_token"}, cors_headers)
     except Exception as e:
         print("fail: Invalid JSON")
-        return _http_response(400, {"error": "Invalid JSON"})
+        return _http_response(400, {"error": "Invalid JSON"}, cors_headers)
 
     # Step 2: Verify Google id_token
     try:
@@ -58,13 +58,13 @@ def lambda_handler(event, context):
         username = idinfo["name"]
     except Exception as e:
         print("fail: invalid google token")
-        return _http_response(401, {"error": "Invalid Google token"})
+        return _http_response(401, {"error": "Invalid Google token"}, cors_headers)
 
 
     # Step 3: Restrict to users in allowed domain using 'hd' claim
     hd_claim = idinfo.get("hd")
     if hd_claim != GOOGLE_ALLOWED_DOMAIN:
-        return _http_response(403, {"error": f"Google account must be in domain {GOOGLE_ALLOWED_DOMAIN}"})
+        return _http_response(403, {"error": f"Google account must be in domain {GOOGLE_ALLOWED_DOMAIN}"}, cors_headers)
 
     # Step 4: Create your own JWT (session token)
     payload = {

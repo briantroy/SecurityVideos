@@ -7,6 +7,9 @@ import json
 from boto3.dynamodb.conditions import Key
 from decimal import Decimal
 
+# Most pictures one request returns
+MAX_RESULTS = 200
+
 class DecimalEncoder(json.JSONEncoder):
     """Helper class to convert DynamoDB Decimals to int/float for JSON serialization."""
     def default(self, obj):
@@ -28,7 +31,7 @@ def lambda_handler(event, context):
     path = event.get('pathParameters') or {}
 
     image_date = query.get('image_date')
-    num_results = int(query.get('num_results', 10))
+    num_results = min(max(1, int(query.get('num_results', 10))), MAX_RESULTS)
     older_than_ts = query.get('older_than_ts')
     newer_than_ts = query.get('newer_than_ts')
     camera_name = path.get('camera')

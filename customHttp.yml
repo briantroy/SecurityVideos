@@ -1,0 +1,15 @@
+# Headers Amplify Hosting sends with every response
+customHeaders:
+  - pattern: '**/*'
+    headers:
+      # HTTPS only
+      - key: 'Strict-Transport-Security'
+        value: 'max-age=31536000'
+      - key: 'X-Content-Type-Options'
+        value: 'nosniff'
+      # No other site may show the app in a frame
+      - key: 'X-Frame-Options'
+        value: 'DENY'
+      # Other sites are told only which site a request came from
+      - key: 'Referrer-Policy'
+        value: 'strict-origin-when-cross-origin'

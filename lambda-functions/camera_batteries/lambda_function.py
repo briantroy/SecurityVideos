@@ -15,6 +15,9 @@ s3 = boto3.client('s3')
 CAMERA_METADATA_BUCKET = 'security-alarms-metadata'
 CAMERA_METADATA_KEY = 'camera-info.json'
 
+# Most history one request returns. The app asks for up to 7 days.
+MAX_HOURS = 31 * 24
+
 ALLOWED_ORIGINS = {
     "https://security-videos.brianandkelly.ws",
     "https://sec-vid-dev.brianandkelly.ws",
@@ -85,8 +88,7 @@ def get_latest_for_all_cameras(cors_headers):
             'statusCode': 500,
             'headers': cors_headers,
             'body': json.dumps({
-                'error': 'Failed to retrieve battery readings',
-                'message': str(e)
+                'error': 'Failed to retrieve battery readings'
             })
         }
 
@@ -153,8 +155,7 @@ def get_camera_history(camera_name, hours, cors_headers):
             'statusCode': 500,
             'headers': cors_headers,
             'body': json.dumps({
-                'error': 'Failed to retrieve camera battery history',
-                'message': str(e)
+                'error': 'Failed to retrieve camera battery history'
             })
         }
 
@@ -167,6 +168,7 @@ def lambda_handler(event, context):
     API Endpoints:
         GET /battery/latest - Get latest battery reading for all cameras
         GET /battery/history?camera=<name>&hours=<hours> - Get battery history for a camera
+            (more than MAX_HOURS is treated as MAX_HOURS)
     """
 
     # Get the Origin header (handle both possible capitalizations)
@@ -232,17 +234,17 @@ def lambda_handler(event, context):
             hours = int(query_params.get('hours', 24))
             if hours <= 0:
                 raise ValueError("Hours must be positive")
-        except ValueError as e:
+        except ValueError:
             return {
                 'statusCode': 400,
                 'headers': cors_headers,
                 'body': json.dumps({
                     'error': 'Invalid parameter',
-                    'message': f'hours must be a positive integer: {str(e)}'
+                    'message': 'hours must be a positive integer'
                 })
             }
 
-        return get_camera_history(camera_name, hours, cors_headers)
+        return get_camera_history(camera_name, min(hours, MAX_HOURS), cors_headers)
 
     else:
         return {

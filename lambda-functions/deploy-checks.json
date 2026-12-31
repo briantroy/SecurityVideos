@@ -1,5 +1,5 @@
 {
-  "UserSeenVideos_v2": {"httpMethod": "GET", "headers": {}, "pathParameters": {"userId": "deploy-check%40example.com"}},
+  "UserSeenVideos_v2": {"httpMethod": "GET", "headers": {}, "pathParameters": {"userId": "deploy-check%40example.com"}, "requestContext": {"authorizer": {"email": "deploy-check@example.com"}}},
   "authLogout": {"httpMethod": "POST", "headers": {}},
   "authStatus": {"httpMethod": "GET", "headers": {"cookie": "session_token=deploy-check"}},
   "camera-images-api_v2": {"httpMethod": "GET", "headers": {}, "queryStringParameters": {"num_results": "1"}},

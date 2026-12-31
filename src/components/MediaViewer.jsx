@@ -47,17 +47,25 @@ const MediaViewer = ({
     });
 
     const own = Array.isArray(eventGroup) ? eventGroup : NO_CLIPS;
+    // An event that gains clips while it is on screen is still the same event
+    const eventId = eventGroup?.id ?? eventGroup;
     // The group's cameras come before the rest
     const mates = inGroup ? related.filter(clip => inGroup(clip.camera_name)) : NO_CLIPS;
     const others = inGroup ? related.filter(clip => !inGroup(clip.camera_name)) : related;
     const clips = own.length ? [...own, ...mates, ...others] : NO_CLIPS;
-    const pickedIndex = picked.group === eventGroup ? clips.findIndex(clip => clip.object_key === picked.key) : -1;
-    const currentIndex = Math.max(pickedIndex, 0);
+    // The clip the event opened on, held on to so that an earlier one joining it
+    // does not take its place
+    const [opened, setOpened] = useState({ group: null, key: null });
+    if (own.length && opened.group !== eventId) setOpened({ group: eventId, key: own[0].object_key });
+    const indexOf = (key) => clips.findIndex(clip => clip.object_key === key);
+    const pickedIndex = picked.group === eventId ? indexOf(picked.key) : -1;
+    const openedIndex = opened.group === eventId ? indexOf(opened.key) : -1;
+    const currentIndex = Math.max(pickedIndex >= 0 ? pickedIndex : openedIndex, 0);
     const currentEvent = clips[currentIndex];
     const currentKey = currentEvent?.object_key;
     const currentTs = currentEvent?.event_ts;
     const isOwnClip = currentIndex < own.length;
-    const unavailable = failed.group === eventGroup && failed.key === currentKey;
+    const unavailable = failed.group === eventId && failed.key === currentKey;
 
     // The controls cover the picture, and on a motion clip the first seconds are
     // often the ones that matter. So they never come up by themselves: a tap or
@@ -70,7 +78,7 @@ const MediaViewer = ({
     const shareButtonRef = useRef(null);
 
     const showClip = (clip) => {
-        if (clip) setPicked({ group: eventGroup, key: clip.object_key });
+        if (clip) setPicked({ group: eventId, key: clip.object_key });
     };
     const lastOwnClip = () => own.find(clip => clip.object_key === lastOwnRef.current) || own[0];
     // The previous or next clip of the event
@@ -79,7 +87,7 @@ const MediaViewer = ({
     // Another clip, or this one come back to, starts without them
     useEffect(() => {
         setControlsFor(null);
-    }, [currentKey, eventGroup]);
+    }, [currentKey, eventId]);
 
     useEffect(() => {
         // If autoplay is enabled, play the video
@@ -91,7 +99,7 @@ const MediaViewer = ({
             }, 100);
             return () => clearTimeout(timer);
         }
-    }, [eventGroup]);
+    }, [eventId]);
 
     // Mark the event's own video as viewed when it's displayed
     useEffect(() => {
@@ -139,7 +147,7 @@ const MediaViewer = ({
             video.volume = volume;
             video.muted = muted;
         }
-    }, [currentKey, eventGroup, volume, muted]);
+    }, [currentKey, eventId, volume, muted]);
 
     // Move on to the next video of the event, if there is one
     const handleVideoEnded = () => {
@@ -199,7 +207,7 @@ const MediaViewer = ({
     const handleLoadError = (e) => {
         const { error } = e.target;
         if (error && error.code !== error.MEDIA_ERR_SRC_NOT_SUPPORTED && error.code !== error.MEDIA_ERR_NETWORK) return;
-        setFailed({ group: eventGroup, key: currentKey });
+        setFailed({ group: eventId, key: currentKey });
     };
 
     // A tap on a video that is not playing starts it. On one that is playing it
