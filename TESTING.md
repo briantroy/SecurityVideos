@@ -1,29 +1,23 @@
 # Testing Guide
 
-This React application uses **Jest** and **React Testing Library** for comprehensive testing.
+This React application uses **Vitest** and **React Testing Library** for comprehensive testing.
 
 ## Test Structure
 
 ```
 src/
-├── __tests__/
-│   ├── App.test.js           # Main app integration tests
-│   ├── api.test.js           # API function tests
-│   └── utils/
-│       └── testUtils.js      # Testing utilities and helpers
-├── components/
-│   └── __tests__/
-│       ├── EventCard.test.js   # EventCard component tests
-│       └── MediaViewer.test.js # MediaViewer component tests
-└── setupTests.js             # Global test configuration
+├── __tests__/              # App, API, refresh and service worker tests
+│   └── utils/testUtils.js  # Testing utilities and helpers
+├── components/__tests__/   # One file per component
+└── setupTests.jsx          # Global test configuration
 ```
 
 ## Test Coverage
 
 ### Core Components
-- **App.js**: Authentication flow, routing, state management
-- **EventCard.js**: Event display, user interactions, viewing states
-- **MediaViewer.js**: Video/image playback, navigation controls
+- **App.jsx**: Authentication flow, routing, state management
+- **EventCard.jsx**: Event display, user interactions, viewing states
+- **MediaViewer.jsx**: Video/image playback, navigation controls
 - **api.js**: API calls, error handling, data fetching
 
 ### Test Types
@@ -35,23 +29,24 @@ src/
 ## Running Tests
 
 ```bash
-# Run all tests
+# Run all tests once
 npm test
 
-# Run tests in watch mode
-npm test -- --watch
+# Run tests as files change
+npx vitest
 
-# Run tests with coverage
-npm test -- --coverage
+# Run one file
+npx vitest run EventCard
 
-# Run specific test file
-npm test EventCard.test.js
+# Lint
+npm run lint
 ```
+
+GitHub runs the lint, the tests, a build, and the tests of the Lambda deploy script on every pull request (`.github/workflows/checks.yml`).
 
 ## Key Testing Features
 
 ### Mocked Dependencies
-- **localStorage**: Simulated for state persistence tests
 - **IntersectionObserver**: Mocked for infinite scroll testing
 - **fetch**: Global mock for API call testing
 - **Google OAuth**: Simplified mock for authentication tests
@@ -131,23 +126,19 @@ await expect(apiFunction()).rejects.toThrow('Error message');
 
 ## Test Configuration
 
-### setupTests.js
-Global configuration including:
-- Jest DOM matchers (`@testing-library/jest-dom`)
-- localStorage mocking
-- IntersectionObserver polyfill
-- Global fetch mocking
-- Google OAuth mocking
+The settings are in `vite.config.mjs` under `test`. Every stand-in is reset before each test (`mockReset`), so set its answers in `beforeEach` or in the test.
 
-### Environment Variables
-Tests run with `NODE_ENV=test` and include:
-- JSDOM environment for DOM testing
-- Automatic cleanup between tests
-- Console warning suppression for expected errors
+`src/setupTests.jsx` adds:
+- Jest DOM matchers (`@testing-library/jest-dom`)
+- IntersectionObserver stand-in
+- A global `fetch` stand-in
+- A Google sign-in stand-in
+
+A stand-in module lists its exports, so a default export is written `vi.mock('../components/Sidebar', () => ({ default: ... }))`.
 
 ## Adding New Tests
 
-1. **Component Tests**: Create `ComponentName.test.js` in `src/components/__tests__/`
+1. **Component Tests**: Create `ComponentName.test.jsx` in `src/components/__tests__/`
 2. **API Tests**: Add to `src/__tests__/api.test.js`
 3. **Integration Tests**: Create in `src/__tests__/`
 4. **Utilities**: Export helpers from `src/__tests__/utils/testUtils.js`
@@ -161,11 +152,11 @@ import ComponentName from '../ComponentName';
 describe('ComponentName', () => {
   const defaultProps = {
     prop1: 'value1',
-    onAction: jest.fn()
+    onAction: vi.fn()
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   test('renders correctly', () => {
@@ -181,23 +172,12 @@ describe('ComponentName', () => {
 });
 ```
 
-## Continuous Integration
-
-Tests are configured to run in CI environments with:
-- `--watchAll=false` for single-run execution
-- `--coverage` for coverage reporting
-- `--silent` for clean output
-- Exit code 0 on success for build pipelines
-
 ## Debugging Tests
 
 ```bash
-# Run specific test with verbose output
-npm test -- --verbose EventCard
+# Show each test by name
+npx vitest run EventCard --reporter=verbose
 
-# Debug failing tests
-npm test -- --watch --verbose
-
-# Check test coverage gaps
-npm test -- --coverage --watchAll=false
+# Run tests matching a name
+npx vitest run -t "sign out"
 ```

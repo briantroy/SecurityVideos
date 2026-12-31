@@ -3,13 +3,13 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import SensorSheet from '../SensorSheet';
 import { getTemperatureHistory, getBatteryHistory } from '../../api';
 
-jest.mock('../../api', () => ({
-  getTemperatureHistory: jest.fn(),
-  getBatteryHistory: jest.fn(),
+vi.mock('../../api', () => ({
+  getTemperatureHistory: vi.fn(),
+  getBatteryHistory: vi.fn(),
 }));
 
 // jsdom has no layout for the chart to measure
-jest.mock('recharts', () => {
+vi.mock('recharts', () => {
   const Nothing = () => null;
   return { LineChart: Nothing, Line: Nothing, XAxis: Nothing, YAxis: Nothing, CartesianGrid: Nothing, Tooltip: Nothing, ResponsiveContainer: Nothing };
 });
@@ -46,7 +46,7 @@ describe('SensorSheet', () => {
   });
 
   test('tries again after a failure', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     getTemperatureHistory.mockRejectedValueOnce(new Error('no'));
     render(<SensorSheet camera="Porch" temperature={temperature} onClose={() => {}} />);
 

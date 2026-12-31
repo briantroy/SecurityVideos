@@ -4,10 +4,10 @@ import MediaViewer from '../MediaViewer';
 import Timeline from '../Timeline';
 import { getEvents } from '../../api';
 
-jest.mock('../../api', () => ({
-  getEvents: jest.fn(),
-  markVideoAsViewed: jest.fn(),
-  markEventAsViewed: jest.fn(),
+vi.mock('../../api', () => ({
+  getEvents: vi.fn(),
+  markVideoAsViewed: vi.fn(),
+  markEventAsViewed: vi.fn(),
 }));
 
 const now = Date.now();
@@ -28,8 +28,8 @@ const drag = (element, from, to) => {
 
 beforeEach(() => {
   localStorage.clear();
-  jest.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
-  jest.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
 });
 
 describe('Swiping the video', () => {

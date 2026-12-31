@@ -1,33 +1,34 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import App from '../App';
+import * as api from '../api';
 
 // Mock the API module
-jest.mock('../api', () => ({
-  getCameraList: jest.fn(),
-  getLatestTemperatures: jest.fn(),
-  getLatestBatteryStatus: jest.fn(),
-  onSessionEnded: jest.fn(),
+vi.mock('../api', () => ({
+  getCameraList: vi.fn(),
+  getLatestTemperatures: vi.fn(),
+  getLatestBatteryStatus: vi.fn(),
+  onSessionEnded: vi.fn(),
   API_HOST: 'https://api.security-videos.brianandkelly.ws/v4'
 }));
 
 // Mock child components to simplify testing
-jest.mock('../components/Sidebar', () => () => <div data-testid="sidebar" />);
+vi.mock('../components/Sidebar', () => ({ default: () => <div data-testid="sidebar" /> }));
 
-jest.mock('../components/SensorSheet', () => () => null);
+vi.mock('../components/SensorSheet', () => ({ default: () => null }));
 
-jest.mock('../components/Timeline', () => ({ scope }) => (
+vi.mock('../components/Timeline', () => ({ default: ({ scope }) => (
   <div data-testid="timeline">Timeline: {scope}</div>
-));
+) }));
 
-jest.mock('../components/MediaViewer', () => ({ event }) => (
+vi.mock('../components/MediaViewer', () => ({ default: ({ event }) => (
   <div data-testid="media-viewer">
     {event ? 'Media Selected' : 'No Media'}
   </div>
-));
+) }));
 
 describe('App', () => {
-  const { getCameraList, getLatestTemperatures, getLatestBatteryStatus } = require('../api');
+  const { getCameraList, getLatestTemperatures, getLatestBatteryStatus } = api;
 
   beforeEach(() => {
     localStorage.clear();
@@ -153,7 +154,7 @@ describe('App', () => {
   });
 
   test('shows one message when the session ends, leading to sign-in', async () => {
-    const { onSessionEnded } = require('../api');
+    const { onSessionEnded } = api;
     onSessionEnded.mockReturnValue(() => {});
     fetch.mockResolvedValueOnce({
       ok: true,
@@ -205,7 +206,7 @@ describe('App', () => {
   });
 
   test('brings the button back, and says so, when signing in fails', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     fetch.mockResolvedValueOnce({ ok: false, status: 401 }).mockResolvedValueOnce({ ok: false, status: 500 });
     render(<App />);
 

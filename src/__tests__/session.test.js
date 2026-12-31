@@ -9,7 +9,7 @@ describe('session', () => {
   let stopListening;
 
   beforeEach(() => {
-    ended = jest.fn();
+    ended = vi.fn();
     stopListening = onSessionEnded(ended);
     fetch.mockReset();
   });

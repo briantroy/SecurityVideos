@@ -28,8 +28,8 @@ describe('Sharing a clip', () => {
   let saved;
 
   const canShare = (answer) => {
-    Object.defineProperty(navigator, 'share', { configurable: true, value: jest.fn(() => Promise.resolve()) });
-    Object.defineProperty(navigator, 'canShare', { configurable: true, value: jest.fn(() => answer) });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: vi.fn(() => Promise.resolve()) });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: vi.fn(() => answer) });
   };
   const open = () => fireEvent.click(screen.getByRole('button', { name: 'Share video' }));
   const sheet = () => screen.getByRole('dialog', { name: 'Share video' });
@@ -38,15 +38,15 @@ describe('Sharing a clip', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    jest.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
-    jest.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-    global.fetch = jest.fn(() => Promise.resolve(response()));
+    vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+    vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    global.fetch = vi.fn(() => Promise.resolve(response()));
     saved = [];
-    jest.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+    vi.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
       saved.push(this.download);
     });
-    URL.createObjectURL = jest.fn(() => 'blob:clip');
-    URL.revokeObjectURL = jest.fn();
+    URL.createObjectURL = vi.fn(() => 'blob:clip');
+    URL.revokeObjectURL = vi.fn();
     canShare(true);
   });
 
@@ -136,7 +136,7 @@ describe('Sharing a clip', () => {
   });
 
   test('says so when the clip cannot be fetched, and tries again', async () => {
-    global.fetch = jest.fn()
+    global.fetch = vi.fn()
       .mockImplementationOnce(() => Promise.resolve({ ok: false, status: 403 }))
       .mockImplementation(() => Promise.resolve(response()));
     render(<MediaViewer event={event} />);
@@ -150,7 +150,7 @@ describe('Sharing a clip', () => {
 
   test('stops fetching when cancelled', () => {
     let signal;
-    global.fetch = jest.fn((url, options) => {
+    global.fetch = vi.fn((url, options) => {
       signal = options.signal;
       return new Promise(() => {});
     });

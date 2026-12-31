@@ -29,10 +29,10 @@ const mockImageEvent = [{
 describe('MediaViewer', () => {
   beforeEach(() => {
     localStorage.clear();
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     // jsdom cannot play media
-    jest.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
-    jest.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+    vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   });
 
   const playing = (container) => container.querySelector('video').getAttribute('src');
@@ -119,9 +119,9 @@ describe('MediaViewer', () => {
   });
 
   test('plays another camera from the same moment without marking the event watched', () => {
-    const onPlay = jest.fn();
-    const onRelatedPlay = jest.fn();
-    const markVideoAsViewed = jest.fn();
+    const onPlay = vi.fn();
+    const onRelatedPlay = vi.fn();
+    const markVideoAsViewed = vi.fn();
     const group = [mockEventGroup[0]];
     Object.assign(group, { onPlay, markVideoAsViewed });
     const { container } = render(<MediaViewer event={group} related={[otherCamera]} beside nearbyOpen onRelatedPlay={onRelatedPlay} />);
@@ -137,8 +137,8 @@ describe('MediaViewer', () => {
   });
 
   test('is controlled from the keyboard', () => {
-    const onNewer = jest.fn();
-    const onOlder = jest.fn();
+    const onNewer = vi.fn();
+    const onOlder = vi.fn();
     const { container } = render(<MediaViewer event={mockEventGroup} onNewer={onNewer} onOlder={onOlder} />);
 
     fireEvent.keyDown(document.body, { key: 'ArrowUp' });
@@ -153,7 +153,7 @@ describe('MediaViewer', () => {
   });
 
   test('leaves the keyboard alone while typing or when something covers the player', () => {
-    const onOlder = jest.fn();
+    const onOlder = vi.fn();
     const { rerender } = render(<><input aria-label="Name" /><MediaViewer event={mockEventGroup} onOlder={onOlder} /></>);
     fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'ArrowDown' });
     rerender(<><input aria-label="Name" /><MediaViewer event={mockEventGroup} onOlder={onOlder} keysEnabled={false} /></>);
@@ -165,7 +165,7 @@ describe('MediaViewer', () => {
   });
 
   test('reports the clip that is played', () => {
-    const onPlay = jest.fn();
+    const onPlay = vi.fn();
     const group = [...mockEventGroup];
     group.onPlay = onPlay;
     const { container } = render(<MediaViewer event={group} />);
@@ -176,7 +176,7 @@ describe('MediaViewer', () => {
   });
 
   test('calls markVideoAsViewed when provided', () => {
-    const markVideoAsViewed = jest.fn();
+    const markVideoAsViewed = vi.fn();
     const eventGroupWithCallback = [...mockEventGroup];
     eventGroupWithCallback.markVideoAsViewed = markVideoAsViewed;
 
@@ -204,7 +204,7 @@ describe('MediaViewer', () => {
   });
 
   test('says so in place of a clip that will not load, and keeps the controls', () => {
-    const onOlder = jest.fn();
+    const onOlder = vi.fn();
     const { container } = render(<MediaViewer event={mockEventGroup} onOlder={onOlder} />);
 
     fireEvent.error(container.querySelector('video'));
@@ -328,7 +328,7 @@ describe('MediaViewer', () => {
     });
 
     test('closing goes back to the clip of the event left behind', () => {
-      const onCloseNearby = jest.fn();
+      const onCloseNearby = vi.fn();
       const { container } = overList({ nearbyOpen: true, onCloseNearby });
       fireEvent.click(tile(/^Clip 2 of 2: Back Yard/));
       fireEvent.click(tile(/^Garage at /));
@@ -342,7 +342,7 @@ describe('MediaViewer', () => {
     });
 
     test('closes with Escape', () => {
-      const onCloseNearby = jest.fn();
+      const onCloseNearby = vi.fn();
       overList({ nearbyOpen: true, onCloseNearby });
 
       fireEvent.keyDown(document.body, { key: 'Escape' });
@@ -363,8 +363,8 @@ describe('MediaViewer', () => {
     });
 
     test('are behind a button beside the clips where the player is beside the list', () => {
-      const onOpenNearby = jest.fn();
-      const onCloseNearby = jest.fn();
+      const onOpenNearby = vi.fn();
+      const onCloseNearby = vi.fn();
       const props = { event: mockEventGroup, related, inGroup, beside: true, onOpenNearby, onCloseNearby };
       const { container, rerender } = render(<MediaViewer {...props} />);
       const button = () => tile('Show 2 clips from other cameras, not part of this event');

@@ -1,13 +1,4 @@
-import '@testing-library/jest-dom';
-
-// Mock localStorage
-const localStorageMock = {
-  getItem: jest.fn(),
-  setItem: jest.fn(),
-  removeItem: jest.fn(),
-  clear: jest.fn(),
-};
-global.localStorage = localStorageMock;
+import '@testing-library/jest-dom/vitest';
 
 // Mock IntersectionObserver
 global.IntersectionObserver = class IntersectionObserver {
@@ -18,10 +9,10 @@ global.IntersectionObserver = class IntersectionObserver {
 };
 
 // Mock fetch globally
-global.fetch = jest.fn();
+global.fetch = vi.fn();
 
 // Mock Google OAuth
-jest.mock('@react-oauth/google', () => ({
+vi.mock('@react-oauth/google', () => ({
   GoogleOAuthProvider: ({ children }) => children,
   GoogleLogin: ({ onSuccess, onError }) => (
     <button
@@ -31,5 +22,5 @@ jest.mock('@react-oauth/google', () => ({
       Sign in with Google
     </button>
   ),
-  googleLogout: jest.fn(),
+  googleLogout: vi.fn(),
 }));

@@ -22,12 +22,12 @@ describe('Sidebar', () => {
     expect(porch.querySelector('.battery-ok svg')).not.toBeNull();
     expect(garage.querySelector('.low-badge')).toHaveTextContent('Low');
     expect(wired.querySelector('.battery-slot')).toBeEmptyDOMElement();
-    expect(screen.getByRole('heading', { name: /Cameras ·/ })).toHaveTextContent('Cameras · 1 low battery');
+    expect(screen.getByRole('heading', { name: /Cameras ?·/ })).toHaveTextContent('Cameras · 1 low battery');
   });
 
   test('has a settings button, and one that steps through the appearances', () => {
-    const onOpenAccount = jest.fn();
-    const onSelectTheme = jest.fn();
+    const onOpenAccount = vi.fn();
+    const onSelectTheme = vi.fn();
     const sidebar = (theme) => (
       <Sidebar cameras={[]} filters={{}} filterOrder={[]} currentScope="latest" temperatures={{}} batteries={{}}
         theme={theme} onSelectTheme={onSelectTheme} onOpenAccount={onOpenAccount} />

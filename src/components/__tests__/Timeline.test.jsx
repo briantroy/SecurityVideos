@@ -3,10 +3,10 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import Timeline from '../Timeline';
 import { getEvents } from '../../api';
 
-jest.mock('../../api', () => ({
-  getEvents: jest.fn(),
-  markVideoAsViewed: jest.fn(),
-  markEventAsViewed: jest.fn(),
+vi.mock('../../api', () => ({
+  getEvents: vi.fn(),
+  markVideoAsViewed: vi.fn(),
+  markEventAsViewed: vi.fn(),
 }));
 
 const now = Date.now();
@@ -63,7 +63,7 @@ describe('Timeline', () => {
   });
 
   test('lets the header filter the list, and tells it what has been watched', async () => {
-    const onStatus = jest.fn();
+    const onStatus = vi.fn();
     render(<Timeline scope="latest" selectedMedia={null} setSelectedMedia={() => {}} navRef={nav} onStatus={onStatus} />);
     await screen.findByText('Four');
     await React.act(async () => {});
@@ -190,11 +190,11 @@ describe('Timeline', () => {
     const asked = () => getEvents.mock.calls.map(([, options]) => [options.video_date, options.newer_than_ts]);
 
     beforeEach(() => {
-      jest.useFakeTimers();
-      jest.setSystemTime(new Date('2026-03-09T23:55:00'));
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-03-09T23:55:00'));
       getEvents.mockReset();
     });
-    afterEach(() => jest.useRealTimers());
+    afterEach(() => vi.useRealTimers());
 
     const open = async (...first) => {
       answers(first);
@@ -205,7 +205,7 @@ describe('Timeline', () => {
 
     test('asks for every day since the newest video', async () => {
       await open(late);
-      jest.setSystemTime(new Date('2026-03-10T00:10:00'));
+      vi.setSystemTime(new Date('2026-03-10T00:10:00'));
       answers([missed], [after]);
 
       await React.act(async () => { nav.current.refresh(); });
@@ -217,12 +217,12 @@ describe('Timeline', () => {
     test('by itself, asks from the newest video it has by then', async () => {
       await open(late);
       answers([missed], []); // by then it is the next day, so two days are asked about
-      await React.act(async () => { jest.advanceTimersByTime(300000); });
+      await React.act(async () => { vi.advanceTimersByTime(300000); });
       expect(rows()).toEqual(['Missed', 'Late']);
       getEvents.mockClear();
       answers([], []);
 
-      await React.act(async () => { jest.advanceTimersByTime(300000); });
+      await React.act(async () => { vi.advanceTimersByTime(300000); });
 
       expect(asked()[0]).toEqual(['2026-03-09', missed.event_ts]);
     });
