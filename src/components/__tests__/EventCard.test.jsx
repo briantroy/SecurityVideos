@@ -26,13 +26,13 @@ const mockMultiEventGroup = [
 describe('EventCard', () => {
   const defaultProps = {
     event: mockEventGroup,
-    onSelectMedia: jest.fn(),
+    onSelectMedia: vi.fn(),
     isSelected: false,
     isSeen: false
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   test('renders event card with basic information', () => {
@@ -57,7 +57,7 @@ describe('EventCard', () => {
   });
 
   test('calls onSelectMedia when clicked', () => {
-    const onSelectMedia = jest.fn();
+    const onSelectMedia = vi.fn();
     render(<EventCard {...defaultProps} onSelectMedia={onSelectMedia} />);
 
     fireEvent.click(screen.getByText('Front Door').closest('.event-card'));
@@ -117,8 +117,8 @@ describe('EventCard', () => {
     });
 
     test('offers the nearby clips beside the row, without selecting it', () => {
-      const onOpen = jest.fn();
-      const onSelectMedia = jest.fn();
+      const onOpen = vi.fn();
+      const onSelectMedia = vi.fn();
       render(<EventCard {...defaultProps} compact onSelectMedia={onSelectMedia} isSelected nearby={{ count: 3, onOpen }} />);
 
       const button = screen.getByRole('button', { name: 'Show 3 clips from nearby cameras' });
@@ -130,7 +130,7 @@ describe('EventCard', () => {
     });
 
     test('offers nothing when no other camera was recording', () => {
-      render(<EventCard {...defaultProps} compact isSelected nearby={{ count: 0, onOpen: jest.fn() }} />);
+      render(<EventCard {...defaultProps} compact isSelected nearby={{ count: 0, onOpen: vi.fn() }} />);
 
       expect(screen.queryByRole('button', { name: /nearby/ })).not.toBeInTheDocument();
     });

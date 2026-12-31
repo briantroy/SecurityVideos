@@ -13,7 +13,7 @@ describe('ViewHeader', () => {
   });
 
   test('has the unwatched filter instead on a phone held upright', () => {
-    const onToggleUnwatched = jest.fn();
+    const onToggleUnwatched = vi.fn();
     render(<ViewHeader {...props} compact onlyUnwatched onToggleUnwatched={onToggleUnwatched} />);
 
     const chip = screen.getByRole('button', { name: 'Unwatched' });

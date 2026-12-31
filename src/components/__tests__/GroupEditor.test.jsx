@@ -5,7 +5,7 @@ import GroupEditor from '../GroupEditor';
 const cameras = ['Front Door', 'Back Yard', 'Back Gate'];
 
 const show = (props = {}) => {
-  const onSave = jest.fn();
+  const onSave = vi.fn();
   render(<GroupEditor name={null} filters={{}} cameras={cameras} frames={{}} onSave={onSave} onCancel={() => {}} {...props} />);
   return onSave;
 };

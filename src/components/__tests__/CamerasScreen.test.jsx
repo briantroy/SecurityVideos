@@ -35,8 +35,8 @@ describe('CamerasScreen', () => {
   });
 
   test('opens a camera, a group or the sensor history', () => {
-    const onSelectScope = jest.fn();
-    const onOpenSensors = jest.fn();
+    const onSelectScope = vi.fn();
+    const onOpenSensors = vi.fn();
     show({ onSelectScope, onOpenSensors });
 
     fireEvent.click(screen.getByRole('button', { name: /^Front Door/ }));
@@ -48,7 +48,7 @@ describe('CamerasScreen', () => {
   });
 
   test('closes with Escape', () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     show({ onClose });
 
     fireEvent.keyDown(document, { key: 'Escape' });

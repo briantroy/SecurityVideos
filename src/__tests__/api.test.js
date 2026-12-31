@@ -1,7 +1,7 @@
 import { getCameraList, getEvents, getViewedVideos } from '../api';
 
 // Mock fetch globally
-global.fetch = jest.fn();
+global.fetch = vi.fn();
 
 describe('API functions', () => {
   beforeEach(() => {

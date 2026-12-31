@@ -1,0 +1,18 @@
+version: 1
+frontend:
+    phases:
+        preBuild:
+            commands:
+                - "cat /etc/os-release | head -2"
+                - "nvm install 22"
+        build:
+            commands:
+                - "node --version"
+                - "npm ci"
+                - "npm run build"
+    artifacts:
+        baseDirectory: build/
+        files:
+            - '**/*'
+    cache:
+        paths: []

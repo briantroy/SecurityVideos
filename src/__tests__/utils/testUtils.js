@@ -1,11 +1,5 @@
 import { render } from '@testing-library/react';
 
-describe('Test Utils', () => {
-  test('dummy test to satisfy Jest', () => {
-    expect(true).toBe(true);
-  });
-});
-
 // Helper to create mock event data
 export const createMockEvent = (overrides = {}) => ({
   object_key: 'test-key-' + Math.random(),
