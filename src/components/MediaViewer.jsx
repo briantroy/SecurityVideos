@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import ShareSheet from './ShareSheet';
+import { KIND_ICONS } from './DetectionFilter';
 import { ShareIcon } from './Icons';
+import { KINDS, kindOf, labelsIn } from '../detections';
 import usePlayerKeys from '../hooks/usePlayerKeys';
 import { clipTime, clockTime } from '../timeLabels';
 
@@ -279,8 +281,11 @@ const MediaViewer = ({
     if (!currentEvent) return null;
     const chosen = pickedIndex >= 0;
 
-    // A picture with the camera on it, the time of day, and a tick once watched
+    // A picture with the camera on it, the time of day, a mark for each kind of
+    // thing seen, and a tick once watched
     const tile = (clip, index) => {
+        const found = labelsIn([clip]);
+        const kinds = KINDS.filter(({ id }) => found.some(label => kindOf(label) === id));
         const camera = clip.camera_name || 'camera';
         const seen = seenVideos.includes(clip.object_key);
         const time = clipTime(clip.event_ts);
@@ -291,13 +296,21 @@ const MediaViewer = ({
                 type="button"
                 className="strip-clip"
                 aria-pressed={index === currentIndex}
-                aria-label={`${name} at ${time}${seen ? ', watched' : ''}`}
+                aria-label={`${name} at ${time}${found.map(label => `, ${label}`).join('')}${seen ? ', watched' : ''}`}
                 onClick={() => showClip(clip)}
             >
                 {clip.thumbnail_uri ? <img src={clip.thumbnail_uri} alt="" /> : <span className="strip-blank" />}
                 <span className="strip-name">{clip.camera_name}</span>
                 <span className="strip-time">{time}</span>
                 {seen && <span className="strip-seen" aria-hidden="true">✓</span>}
+                {kinds.length > 0 && (
+                    <span className="strip-marks" aria-hidden="true">
+                        {kinds.map(({ id }) => {
+                            const Icon = KIND_ICONS[id];
+                            return <span key={id} className={`strip-mark ${id}`}><Icon /></span>;
+                        })}
+                    </span>
+                )}
             </button>
         );
     };

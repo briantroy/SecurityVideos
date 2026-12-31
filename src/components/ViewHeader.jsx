@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Avatar from './Avatar';
+import { DetectionButton } from './DetectionFilter';
 import { ClockIcon, RefreshIcon } from './Icons';
 import { isSearch, scopeName } from '../scopes';
 
@@ -12,7 +13,7 @@ const ago = (time) => {
 // Name of the current view, how fresh it is, and the actions that go with it
 function ViewHeader({
     scope, updatedAt, refreshing, onRefresh, onOpenViews, onGoToTime, onOpenAccount, user,
-    compact, onlyUnwatched, onToggleUnwatched,
+    compact, onlyUnwatched, onToggleUnwatched, picks = [], onOpenPicks,
 }) {
     const [, setTick] = useState(0);
     useEffect(() => {
@@ -36,13 +37,15 @@ function ViewHeader({
                 </h1>
                 {!compact && <span className="view-subtitle">{status}</span>}
             </div>
+            {compact && <DetectionButton picks={picks} onOpen={onOpenPicks} />}
             {compact && (
                 <button type="button" className="unwatched-chip" aria-pressed={Boolean(onlyUnwatched)} onClick={onToggleUnwatched}>
                     <span>Unwatched</span>
                 </button>
             )}
+            {/* On a touch screen held upright, pulling the list down does this, and the room is wanted */}
             {!searching && (
-                <button type="button" className={`icon-button refresh-button${refreshing ? ' spinning' : ''}`} aria-label="Get new events" onClick={onRefresh} disabled={refreshing}>
+                <button type="button" className={`icon-button refresh-button${compact ? ' pull-covers' : ''}${refreshing ? ' spinning' : ''}`} aria-label="Get new events" onClick={onRefresh} disabled={refreshing}>
                     <RefreshIcon />
                 </button>
             )}

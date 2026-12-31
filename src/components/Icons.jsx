@@ -26,3 +26,20 @@ export const SunIcon = (props) => <Icon {...props}><circle cx="12" cy="12" r="4"
 export const MoonIcon = (props) => <Icon {...props}><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" /></Icon>;
 // Half light, half dark: following the system
 export const AutoThemeIcon = (props) => <Icon {...props}><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" /></Icon>;
+
+// What was seen on a clip, small and solid so that they read on a picture
+const Mark = ({ children, size = 12 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+        {children}
+    </svg>
+);
+
+export const PersonIcon = (props) => <Mark {...props}><circle cx="12" cy="7" r="5" /><path d="M3 22c0-5 4-8 9-8s9 3 9 8z" /></Mark>;
+export const VehicleIcon = (props) => <Mark {...props}><path d="M2 18v-6l3-7h14l3 7v6h-3v3h-3v-3H8v3H5v-3zM6 11h12l-1.5-4h-9z" /></Mark>;
+export const AnimalIcon = (props) => (
+    <Mark {...props}>
+        <circle cx="4.5" cy="11" r="2.8" /><circle cx="9" cy="5.5" r="2.8" /><circle cx="15" cy="5.5" r="2.8" /><circle cx="19.5" cy="11" r="2.8" />
+        <path d="M12 10c-4 0-8 7-5 10 2 2 3 0 5 0s3 2 5 0c3-3-1-10-5-10z" />
+    </Mark>
+);
+export const ThingIcon = (props) => <Mark {...props}><path d="M12 2l9 5v10l-9 5-9-5V7z" /></Mark>;
