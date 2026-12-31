@@ -1,19 +1,18 @@
-const fs = require('fs');
-const path = require('path');
+import { readFileSync } from 'fs';
 
-const source = fs.readFileSync(path.join(__dirname, '../../public/service-worker.js'), 'utf8');
+// Tests run from the project folder
+const source = readFileSync('public/service-worker.js', 'utf8');
 
 // Runs the worker with stand-ins, and returns what it answers a request with
 const worker = ({ network, saved = {} }) => {
   const handlers = {};
   const cache = {
     match: async (key) => saved[key.url || key],
-    put: jest.fn(async (key, value) => { saved[key] = value; }),
+    put: vi.fn(async (key, value) => { saved[key] = value; }),
     addAll: async () => {},
   };
   const caches = { open: async () => cache, match: cache.match, keys: async () => [], delete: async () => {} };
   const self = { addEventListener: (name, handler) => { handlers[name] = handler; }, skipWaiting: () => {}, clients: { claim: () => {} } };
-  // eslint-disable-next-line no-new-func
   new Function('self', 'caches', 'fetch', source)(self, caches, network);
   const ask = (url, mode = 'navigate') => {
     let answer;
@@ -41,16 +40,14 @@ describe('service worker', () => {
   });
 
   test('does not wait long for a slow connection', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     const { ask } = worker({ network: () => new Promise(() => {}), saved: { '/index.html': response('old') } });
     const answer = ask(PAGE);
 
-    // Let the worker get as far as starting its wait
-    for (let i = 0; i < 5; i += 1) await null;
-    jest.advanceTimersByTime(3000);
+    await vi.advanceTimersByTimeAsync(3000);
 
     expect((await answer).body).toBe('old');
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   test('leaves other files saved-first, and never saves them as the page', async () => {

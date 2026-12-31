@@ -1,7 +1,7 @@
 import { daysToCheck, eventsSince } from '../newEvents';
 import { getEvents } from '../api';
 
-jest.mock('../api', () => ({ getEvents: jest.fn() }));
+vi.mock('../api', () => ({ getEvents: vi.fn() }));
 
 const at = (time) => new Date(time).getTime();
 
