@@ -1,15 +1,41 @@
-import React, { useState, useEffect } from 'react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import Sheet from './Sheet';
 import { isBatteryLow, volts } from '../hooks/useSensors';
 import { getTemperatureHistory, getBatteryHistory } from '../api';
 import { sinceLabel } from '../timeLabels';
+
+const SensorChart = lazy(() => import('./SensorChart'));
 
 const RANGES = [['6h', 6], ['12h', 12], ['24h', 24], ['48h', 48], ['7d', 168]];
 const KINDS = {
     temperature: { label: 'Temperature', load: getTemperatureHistory, field: 'temperature' },
     battery: { label: 'Battery', load: getBatteryHistory, field: 'battery_voltage' },
 };
+
+// The chart is fetched when first shown. That fails without a connection, or if a
+// new release has replaced the file since the app was opened; reloading fixes both.
+class ChartLoad extends React.Component {
+    constructor(props) {
+        super(props);
+        this.state = { failed: false };
+    }
+
+    static getDerivedStateFromError() {
+        return { failed: true };
+    }
+
+    render() {
+        if (!this.state.failed) return this.props.children;
+        return (
+            <div role="alert">
+                Couldn’t load the chart.{' '}
+                <button type="button" className="retry-button" onClick={() => window.location.reload()}>Reload</button>
+            </div>
+        );
+    }
+}
+
+const waiting = <div role="status"><span className="spinner" aria-hidden="true" /> Loading…</div>;
 
 function History({ camera, kind, unit }) {
     const [hours, setHours] = useState(24);
@@ -43,10 +69,6 @@ function History({ camera, kind, unit }) {
         .filter(reading => reading[field] != null)
         .map(reading => ({ time: reading.timestamp * 1000, value: reading[field] }));
 
-    const axisTime = (time) => new Date(time).toLocaleString([], hours <= 24 ? { hour: 'numeric' } : { month: 'short', day: 'numeric' });
-    const fullTime = (time) => new Date(time).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const tick = { fill: 'var(--text-secondary)', fontSize: 12 };
-
     return (
         <>
             <div className="choice" role="group" aria-label="Period">
@@ -55,7 +77,7 @@ function History({ camera, kind, unit }) {
                 ))}
             </div>
             <div className="chart-box">
-                {loading && <div role="status"><span className="spinner" aria-hidden="true" /> Loading…</div>}
+                {loading && waiting}
                 {!loading && answer.failed && (
                     <div role="alert">
                         Couldn’t load the history.{' '}
@@ -64,19 +86,11 @@ function History({ camera, kind, unit }) {
                 )}
                 {!loading && !answer.failed && points.length === 0 && <div>No readings in this period.</div>}
                 {points.length > 0 && chartReady && (
-                    <ResponsiveContainer width="99%" height={220}>
-                        <LineChart data={points} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                            <CartesianGrid stroke="var(--border-color)" vertical={false} />
-                            <XAxis dataKey="time" type="number" scale="time" domain={['dataMin', 'dataMax']} stroke="var(--border-color)" tick={tick} tickFormatter={axisTime} minTickGap={24} />
-                            <YAxis stroke="var(--border-color)" tick={tick} domain={['auto', 'auto']} />
-                            <Tooltip
-                                contentStyle={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '8px', color: 'var(--text-primary)' }}
-                                formatter={(value) => [`${value}${unit}`, label]}
-                                labelFormatter={fullTime}
-                            />
-                            <Line type="monotone" dataKey="value" stroke="var(--accent-primary)" strokeWidth={2} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} />
-                        </LineChart>
-                    </ResponsiveContainer>
+                    <ChartLoad>
+                        <Suspense fallback={waiting}>
+                            <SensorChart points={points} hours={hours} unit={unit} label={label} />
+                        </Suspense>
+                    </ChartLoad>
                 )}
             </div>
         </>

@@ -3,8 +3,10 @@ from __future__ import print_function
 
 import urllib
 import time
+import random
 import boto3
 import json
+from botocore.exceptions import ClientError, ParamValidationError
 
 # For thumbnail generation
 import os
@@ -59,7 +61,7 @@ def lambda_handler(event, context):
         # fin
 
         # Get Object Metadata
-        event_ts = time.time()
+        event_ts = time.time() * 1000  # milliseconds, as cameras give it
         obj_metadata = get_s3_metadata(key.decode())
         if 'camera_timestamp' in obj_metadata:
             event_ts = obj_metadata['camera_timestamp']
@@ -84,9 +86,7 @@ def lambda_handler(event, context):
         vid_timeline_table.put_item(Item=save_data)
 
         # update camera metadata
-        camera_info = get_s3_camera_metadata()
-        camera_info['camera-last-video'][camera_name] = str(int(int(event_ts) / 1000))
-        put_s3_camera_metadata(camera_info)
+        save_last_video(camera_name, int(int(event_ts) / 1000))
         print("Processing for " + key.decode() + " completed in: " + str(time.time() - start_time) +
               " seconds.")
     else:
@@ -139,19 +139,36 @@ def get_s3_metadata(object_key):
 
     return resp_obj['Metadata']
 
-def get_s3_camera_metadata():
+def save_last_video(camera_name, seconds):
+    """
+    Records when a camera last sent a video, in camera-info.json. The file also
+    holds the camera groups, and others write to it, so it is only replaced if it
+    has not changed since it was read.
+    """
     bucket_name = "security-alarms-metadata"
     metadata_file = "camera-info.json"
-    s3_resource = boto3.resource('s3')
+    s3 = boto3.client('s3')
+    conditional = True
 
-    content_object = s3_resource.Object(bucket_name, metadata_file)
-    file_content = content_object.get()['Body'].read().decode('utf-8')
-    json_content = json.loads(file_content)
-    return json_content
+    for attempt in range(1, 6):
+        current = s3.get_object(Bucket=bucket_name, Key=metadata_file)
+        camera_info = json.loads(current['Body'].read().decode('utf-8'))
+        camera_info['camera-last-video'][camera_name] = str(seconds)
+        write = {'Bucket': bucket_name, 'Key': metadata_file, 'Body': json.dumps(camera_info)}
+        if conditional:
+            write['IfMatch'] = current['ETag']
 
-def put_s3_camera_metadata(camera_info):
-    bucket_name = "security-alarms-metadata"
-    metadata_file = "camera-info.json"
-    s3_resource = boto3.resource('s3')
+        try:
+            s3.put_object(**write)
+            return
+        except ParamValidationError:
+            # This runtime's SDK is too old for it
+            print("Cannot write camera-info.json conditionally; writing it anyway")
+            conditional = False
+        except ClientError as error:
+            if error.response['Error']['Code'] not in ('PreconditionFailed', 'ConditionalRequestConflict'):
+                raise
+            time.sleep(random.uniform(0, 0.1) * attempt)
 
-    s3_resource.Object(bucket_name, metadata_file).put(Body=json.dumps(camera_info))
+    # The video itself is saved, and the camera's next one records this again
+    print("camera-info.json kept changing; last video time not recorded for " + camera_name)

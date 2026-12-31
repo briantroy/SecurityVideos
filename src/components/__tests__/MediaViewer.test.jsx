@@ -100,6 +100,26 @@ describe('MediaViewer', () => {
     expect(container.querySelectorAll('.strip-seen')).toHaveLength(1);
   });
 
+  test('goes on with the same video when clips join the event', () => {
+    vi.useFakeTimers();
+    const event = (clips) => Object.assign([...clips], { id: 7, autoplay: true });
+    const earlier = { ...otherCamera, object_key: 'video-0', camera_name: 'Porch', uri: 'https://example.com/video0.mp4' };
+    const { container, rerender } = render(<MediaViewer event={event(mockEventGroup)} />);
+    const video = container.querySelector('video');
+    React.act(() => { vi.advanceTimersByTime(200); });
+    window.HTMLMediaElement.prototype.play.mockClear();
+
+    rerender(<MediaViewer event={event([earlier, ...mockEventGroup])} />);
+    React.act(() => { vi.advanceTimersByTime(200); });
+
+    expect(container.querySelector('video')).toBe(video);
+    expect(playing(container)).toBe('https://example.com/video1.mp4');
+    expect(tiles(container.querySelector('.clip-strip'))).toEqual(['Porch', 'Front Door', 'Back Yard']);
+    // Nor is a video that was paused started again
+    expect(window.HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
   test('a new event starts at its first clip', () => {
     const { container, rerender } = render(<MediaViewer event={mockEventGroup} />);
     fireEvent.click(tile(/^Clip 2 of 2: Back Yard/));

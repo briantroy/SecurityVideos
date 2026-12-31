@@ -216,4 +216,17 @@ describe('App', () => {
     expect(screen.getByTestId('google-login')).toBeInTheDocument();
     console.error.mockRestore();
   });
+
+  test('says why when the server gives a reason for refusing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetch.mockResolvedValueOnce({ ok: false, status: 401 })
+      .mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ error: 'Google account must be in domain example.com' }) });
+    render(<App />);
+
+    fireEvent.click(await screen.findByTestId('google-login'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Sign-in didn’t work: Google account must be in domain example.com. Please try again.');
+    console.error.mockRestore();
+  });
 });

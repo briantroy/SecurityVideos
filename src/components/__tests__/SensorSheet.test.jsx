@@ -9,10 +9,13 @@ vi.mock('../../api', () => ({
 }));
 
 // jsdom has no layout for the chart to measure
-vi.mock('recharts', () => {
-  const Nothing = () => null;
-  return { LineChart: Nothing, Line: Nothing, XAxis: Nothing, YAxis: Nothing, CartesianGrid: Nothing, Tooltip: Nothing, ResponsiveContainer: Nothing };
-});
+let chartBroken = false;
+vi.mock('../SensorChart', () => ({
+  default: ({ points }) => {
+    if (chartBroken) throw new Error('no such file');
+    return <div data-testid="chart">{points.length} points</div>;
+  },
+}));
 
 const temperature = { temperature: 52, unit: 'F', timestamp: Date.now() / 1000 };
 const lowBattery = { battery: 'low', battery_voltage: 150, timestamp: Date.now() / 1000 };
@@ -20,6 +23,7 @@ const press = (name) => fireEvent.click(screen.getByRole('button', { name }));
 
 describe('SensorSheet', () => {
   beforeEach(() => {
+    chartBroken = false;
     getTemperatureHistory.mockResolvedValue({ readings: [] });
     getBatteryHistory.mockResolvedValue({ readings: [] });
   });
@@ -54,5 +58,26 @@ describe('SensorSheet', () => {
 
     expect(await screen.findByText('No readings in this period.')).toBeInTheDocument();
     expect(getTemperatureHistory).toHaveBeenCalledTimes(2);
+  });
+
+  const readings = { readings: [{ timestamp: 1, temperature: 50 }, { timestamp: 2, temperature: 51 }] };
+
+  test('draws the history', async () => {
+    getTemperatureHistory.mockResolvedValue(readings);
+    render(<SensorSheet camera="Porch" temperature={temperature} onClose={() => {}} />);
+
+    expect(await screen.findByTestId('chart')).toHaveTextContent('2 points');
+  });
+
+  test('offers a reload when the chart itself will not load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    chartBroken = true;
+    getTemperatureHistory.mockResolvedValue(readings);
+    render(<SensorSheet camera="Porch" temperature={temperature} onClose={() => {}} />);
+
+    expect(await screen.findByRole('button', { name: 'Reload' })).toBeInTheDocument();
+    // The rest of the sheet is still there
+    expect(screen.getByText('52°F')).toBeInTheDocument();
+    console.error.mockRestore();
   });
 });

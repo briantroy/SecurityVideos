@@ -8,12 +8,13 @@ const at = (time) => new Date(time).getTime();
 describe('the days to check for new videos', () => {
   const now = at('2026-03-10T09:00:00');
 
+  // Tomorrow is always last, as the cameras may already be there
   test.each([
-    ['only today, when the newest video is from today', '2026-03-10', '2026-03-10T08:55:00', ['2026-03-10']],
-    ['yesterday and today after midnight', '2026-03-09', '2026-03-10T08:55:00', ['2026-03-09', '2026-03-10']],
-    ['no further back than the last check needs, on a quiet view', '2026-02-20', '2026-03-10T08:55:00', ['2026-03-09', '2026-03-10']],
-    ['every day since the last check', '2026-03-07', '2026-03-08T12:00:00', ['2026-03-07', '2026-03-08', '2026-03-09', '2026-03-10']],
-    ['the cameras’ day, when theirs is ahead of this device', '2026-03-11', '2026-03-10T08:55:00', ['2026-03-11']],
+    ['today and tomorrow, when the newest video is from today', '2026-03-10', '2026-03-10T08:55:00', ['2026-03-10', '2026-03-11']],
+    ['from yesterday after midnight', '2026-03-09', '2026-03-10T08:55:00', ['2026-03-09', '2026-03-10', '2026-03-11']],
+    ['no further back than the last check needs, on a quiet view', '2026-02-20', '2026-03-10T08:55:00', ['2026-03-09', '2026-03-10', '2026-03-11']],
+    ['every day since the last check', '2026-03-07', '2026-03-08T12:00:00', ['2026-03-07', '2026-03-08', '2026-03-09', '2026-03-10', '2026-03-11']],
+    ['from the cameras’ day, when theirs is ahead of this device', '2026-03-11', '2026-03-10T08:55:00', ['2026-03-11']],
   ])('%s', (_, day, checked, days) => {
     expect(daysToCheck({ day, checkedAt: at(checked) }, now)).toEqual(days);
   });

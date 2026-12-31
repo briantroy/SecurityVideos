@@ -3,13 +3,13 @@ import { getEvents } from './api';
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 // Further behind than this and the view is reloaded instead
-const MAX_DAYS = 7;
+const MAX_DAYS = 8;
 const MAX_REQUESTS = 10;
 
 // A day as the API names it, YYYY-MM-DD
 export const dayName = (time) => new Date(time).toLocaleDateString('en-CA');
 
-const nextDay = (name) => {
+export const nextDay = (name) => {
     const [year, month, day] = name.split('-').map(Number);
     return dayName(new Date(year, month - 1, day + 1));
 };
@@ -24,13 +24,14 @@ export const newestOf = (clip, checkedAt) => ({
 
 // The days that may hold videos not seen yet, oldest first, or null if there
 // are too many. Days with nothing new were covered by the last check, less a
-// day for late uploads and for cameras in another time zone.
+// day for late uploads. Videos are filed by the cameras' day, which may be
+// ahead of this device's, so the day after today is always asked about.
 export const daysToCheck = ({ day, checkedAt }, now) => {
     const dayBefore = dayName(checkedAt - ONE_DAY_MS);
-    const today = dayName(now);
+    const tomorrow = nextDay(dayName(now));
     let name = day > dayBefore ? day : dayBefore;
     const days = [name];
-    while (name < today) {
+    while (name < tomorrow) {
         if (days.length === MAX_DAYS) return null;
         name = nextDay(name);
         days.push(name);

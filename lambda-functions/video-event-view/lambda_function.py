@@ -129,15 +129,14 @@ def handle_options(event):
 
 def is_own_user_id(event, user_id):
     """
-    True when user_id is the signed-in user's email address.
-    The authorizer supplies the email. If it does not (an older authorizer is
-    still deployed), the request is allowed, as it was before.
+    True when user_id is the signed-in user's email address, which the
+    authorizer supplies.
     """
     authorizer = (event.get('requestContext') or {}).get('authorizer') or {}
     email = authorizer.get('email')
     if not email:
-        print("No email from the authorizer; userId not checked")
-        return True
+        print("No email from the authorizer; request refused")
+        return False
     return unquote(user_id).lower() == email.lower()
 
 
@@ -255,21 +254,18 @@ def handle_save(event):
         except ClientError as e:
             print(f"Error saving record: {e}")
             return create_response(500, {
-                'error': 'Failed to save view record',
-                'message': str(e)
+                'error': 'Failed to save view record'
             }, event)
 
     except json.JSONDecodeError as e:
         return create_response(400, {
-            'error': 'Invalid JSON in request body',
-            'message': str(e)
+            'error': 'Invalid JSON in request body'
         }, event)
 
     except Exception as e:
         print(f"Unexpected error in save: {e}")
         return create_response(500, {
-            'error': 'Internal server error',
-            'message': str(e)
+            'error': 'Internal server error'
         }, event)
 
 

@@ -39,6 +39,17 @@ Deployed on 2026-12-29; the live code was then compared with these files and mat
 | `getCameraNamesv2` | Changes are accepted only from the web app's own origins. |
 | `gAppsFamilyAuthenticator` | The Google token must be issued to this app. `GOOGLE_CLIENT_ID` can override the built-in ID. |
 
+Changed here on 2026-12-31, and live only once the script has been run. All of these also work with the web app as it was before the change.
+
+| Function | Change |
+|---|---|
+| `security_cam_video_added` | A video with no camera time is dated when it arrives, in milliseconds. `camera-info.json` is replaced only if it has not changed since it was read (if the runtime's SDK can). |
+| `getCameraNamesv2` | `camera-info.json` is replaced only if it has not changed since it was read; answers 409 if it keeps changing. |
+| `googleIDTokentoJWT` | The web app can read why a sign-in was refused. |
+| `camera_batteries` | At most 31 days of history. Errors carry no internal detail. |
+| `last5Videos_v3`, `camera-images-api_v2` | At most 200 results in one request. |
+| `UserSeenVideos_v2`, `video-event-view` | A signed-in email is required. Errors carry no internal detail. |
+
 ## Settings
 
 Every function uses the handler `lambda_function.lambda_handler`. Layers and environment variable values are not included.

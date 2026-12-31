@@ -180,15 +180,14 @@ def validate_timestamp(timestamp_str):
 
 def is_own_user_id(event, user_id):
     """
-    True when user_id is the signed-in user's email address.
-    The authorizer supplies the email. If it does not (an older authorizer is
-    still deployed), the request is allowed, as it was before.
+    True when user_id is the signed-in user's email address, which the
+    authorizer supplies.
     """
     authorizer = (event.get('requestContext') or {}).get('authorizer') or {}
     email = authorizer.get('email')
     if not email:
-        print("No email from the authorizer; userId not checked")
-        return True
+        print("No email from the authorizer; request refused")
+        return False
     return unquote(user_id).lower() == email.lower()
 
 
@@ -253,8 +252,7 @@ def handle_get(event):
         except ClientError as e:
             print(f"Error retrieving record for user {user_id}: {e}")
             return create_response(500, {
-                'error': 'Failed to retrieve viewed videos',
-                'message': str(e)
+                'error': 'Failed to retrieve viewed videos'
             }, event)
 
         viewed_events = events_result['items']
@@ -296,8 +294,7 @@ def handle_get(event):
     except Exception as e:
         print(f"Unexpected error in GET: {e}")
         return create_response(500, {
-            'error': 'Internal server error',
-            'message': str(e)
+            'error': 'Internal server error'
         }, event)
 
 

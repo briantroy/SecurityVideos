@@ -95,8 +95,10 @@ function App() {
     // The event whose nearby cameras were asked for, and where to list them
     const [nearbyFor, setNearbyFor] = useState(null);
     const [nearbyHost, setNearbyHost] = useState(null);
-    const nearbyOpen = Boolean(selectedMedia) && nearbyFor === selectedMedia && relatedClips.length > 0;
-    const openNearby = () => setNearbyFor(selectedMedia);
+    // The same event, however many clips it has by now
+    const selectedEvent = selectedMedia?.id ?? selectedMedia;
+    const nearbyOpen = Boolean(selectedMedia) && nearbyFor === selectedEvent && relatedClips.length > 0;
+    const openNearby = () => setNearbyFor(selectedEvent);
 
     // Dark mode: Apply class to root element and update meta theme-color
     useEffect(() => {
@@ -178,7 +180,11 @@ function App() {
                 body: JSON.stringify({ id_token: credentialResponse.credential }),
                 credentials: 'include', // allow cookie to be set cross-origin
             });
-            if (!res.ok) throw new Error('Failed to authenticate with backend');
+            if (!res.ok) {
+                // The server says why, such as an account outside the allowed domain
+                const { error } = await res.json().catch(() => ({}));
+                throw Object.assign(new Error('Failed to authenticate with backend'), { reason: error });
+            }
             // Optionally, get user info from backend response
             const data = await res.json();
             
@@ -198,7 +204,7 @@ function App() {
             setUserToken('jwt-set'); // Just to trigger UI state
         } catch (err) {
             console.error('Login failed:', err);
-            setSignInFailed(true);
+            setSignInFailed(err.reason || true);
         } finally {
             setAuthWait(null);
         }
@@ -384,7 +390,11 @@ function App() {
                 <div className="login-container">
                     <h2>Security Camera Viewer</h2>
                     <p>Please sign in to continue.</p>
-                    {signInFailed && <p className="login-error" role="alert">Sign-in didn’t work. Please try again.</p>}
+                    {signInFailed && (
+                        <p className="login-error" role="alert">
+                            Sign-in didn’t work{typeof signInFailed === 'string' ? `: ${signInFailed}` : ''}. Please try again.
+                        </p>
+                    )}
                     <GoogleLogin
                         hosted_domain={GOOGLE_DOMAIN_ALLOWED}
                         onSuccess={handleLoginSuccess}
