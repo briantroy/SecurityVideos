@@ -534,4 +534,117 @@ describe('Timeline', () => {
       expect(getEvents).toHaveBeenCalledTimes(8);
     }));
   });
+
+  describe('searching all history', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const found = (label, moved = true) => [{ label, score: 0.8, frames: 3, moved }];
+    const truck = { ...video(1, 'One'), objects: found('truck') };
+    const parked = { ...video(2, 'Two'), objects: found('truck', false) };
+    const answer = (Items, { next = null, backTo = now - 8 * DAY, checkedTo = backTo } = {}) => ({
+      Items,
+      LastEvaluatedKey: next,
+      Searched: { objects: ['truck'], moving: false, back_to: backTo, checked_back_to: checkedTo },
+    });
+    const asked = () => getEvents.mock.calls.map(([, options]) => options);
+    const hits = () => [...document.querySelectorAll('.event-card-found')].map(line => line.textContent);
+
+    let player;
+    function Searching() {
+      const [selected, setSelected] = useState(null);
+      const [find, setFind] = useState({ objects: ['truck'], moving: false });
+      player = selected;
+      return (
+        <div className="timeline-panel">
+          <Timeline scope="latest" selectedMedia={selected} setSelectedMedia={setSelected} user={null} navRef={nav}
+            picks={['person']} find={find} onFindChange={setFind} />
+        </div>
+      );
+    }
+    const show = async () => {
+      render(<Searching />);
+      for (let i = 0; i < 4; i += 1) await React.act(async () => {});
+    };
+
+    beforeEach(() => {
+      localStorage.clear();
+      getEvents.mockReset();
+      getEvents.mockResolvedValue(answer([truck, parked]));
+    });
+
+    test('lists what was found, whatever the filter would fold, and opens the newest', async () => {
+      await show();
+
+      expect(asked()).toEqual([expect.objectContaining({ objects: 'truck', num_results: 50 })]);
+      expect(asked()[0].moving).toBeUndefined();
+      expect(rows()).toEqual(['One', 'Two']);
+      expect(hits()).toEqual(['Truck', 'Trucknot moving']);
+      expect(document.querySelector('.fold-row')).toBeNull();
+      expect(selectedRow()).toBe('One');
+      expect(player.start).toBe('v1');
+      expect(screen.getByText('2 events · searched back to', { exact: false })).toBeInTheDocument();
+      expect(screen.getByText('That is everything.')).toBeInTheDocument();
+    });
+
+    test('asks for moving things only, and again without the search once it is dropped', async () => {
+      await show();
+      getEvents.mockClear();
+      getEvents.mockResolvedValue(answer([truck]));
+
+      await React.act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'Moving only' })); });
+      expect(asked()[0]).toEqual(expect.objectContaining({ objects: 'truck', moving: 1 }));
+      expect(rows()).toEqual(['One']);
+
+      getEvents.mockClear();
+      getEvents.mockResolvedValue({ Items: items, LastEvaluatedKey: null });
+      await React.act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Stop searching for truck' })); });
+      expect(asked()[0].objects).toBeUndefined();
+      expect(document.querySelector('.find-bar')).toBeNull();
+    });
+
+    test('goes on by itself for about a week, then waits to be asked', async () => {
+      const first = { capture_date: '2026-01-02', event_ts: 222 };
+      const second = { capture_date: '2026-01-01', event_ts: 111 };
+      getEvents
+        .mockResolvedValueOnce(answer([], { next: first, backTo: now - DAY }))
+        .mockResolvedValueOnce(answer([truck], { next: second, backTo: now - 8 * DAY }));
+      await show();
+
+      expect(asked()).toHaveLength(2);
+      expect(asked()[1]).toEqual(expect.objectContaining({ objects: 'truck', older_than_ts: 222, video_date: '2026-01-02' }));
+      expect(rows()).toEqual(['One']);
+
+      getEvents.mockResolvedValueOnce(answer([parked], { backTo: now - 20 * DAY }));
+      await React.act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Search further back' })); });
+
+      expect(asked()[2]).toEqual(expect.objectContaining({ older_than_ts: 111, video_date: '2026-01-01' }));
+      expect(rows()).toEqual(['One', 'Two']);
+      expect(screen.queryByRole('button', { name: 'Search further back' })).toBeNull();
+    });
+
+    test('says so when what it looked through had not been checked', async () => {
+      getEvents.mockResolvedValue(answer([], { backTo: now - 30 * DAY, checkedTo: now - DAY }));
+      await show();
+      expect(screen.getByText('No truck found back to', { exact: false })).toBeInTheDocument();
+      expect(screen.getByText('Clips from before yesterday were never checked.')).toBeInTheDocument();
+    });
+
+    test('says when the server cannot search, and lists nothing', async () => {
+      getEvents.mockResolvedValue({ Items: items, LastEvaluatedKey: null });
+      await show();
+      expect(screen.getByRole('alert')).toHaveTextContent('The server can’t search by object yet.');
+      expect(rows()).toEqual([]);
+    });
+
+    test('is not added to while it is on screen', async () => {
+      vi.useFakeTimers();
+      try {
+        await show();
+        getEvents.mockClear();
+        await React.act(async () => { vi.advanceTimersByTime(11 * 60 * 1000); });
+        expect(getEvents).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });

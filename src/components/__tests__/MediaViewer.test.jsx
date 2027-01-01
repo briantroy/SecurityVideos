@@ -420,4 +420,19 @@ describe('MediaViewer', () => {
     expect(first).toHaveAttribute('aria-label', expect.stringContaining('person, car, truck'));
     expect(second.querySelector('.strip-mark')).toBeNull();
   });
+
+  test('in a search, opens on the first clip with what was searched for and tags it', () => {
+    const event = [
+      { ...mockEventGroup[0], objects: [{ label: 'car', moved: true }] },
+      { ...mockEventGroup[1], objects: [{ label: 'truck', moved: false }, { label: 'person', moved: false }] },
+    ];
+    event.start = 'video-2';
+    const { container } = render(<MediaViewer event={event} find={{ objects: ['truck'], moving: false }} />);
+
+    expect(playing(container)).toBe('https://example.com/video2.mp4');
+    expect([...container.querySelectorAll('.strip-tag')].map(tag => tag.textContent)).toEqual(['Truck']);
+    // a person is still marked; the car is not
+    expect(container.querySelectorAll('.strip-mark')).toHaveLength(1);
+    expect(tile(/Back Yard .*truck, person/)).toBeInTheDocument();
+  });
 });

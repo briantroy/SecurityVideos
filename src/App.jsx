@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { GoogleOAuthProvider, GoogleLogin, googleLogout } from '@react-oauth/google';
 
 import Sidebar from './components/Sidebar';
@@ -14,12 +15,12 @@ import CamerasScreen from './components/CamerasScreen';
 import GroupEditor from './components/GroupEditor';
 import SessionEnded from './components/SessionEnded';
 import { DetectionSheet } from './components/DetectionFilter';
-import { savedPicks, savePicks } from './detections';
+import { NO_FIND, savedPicks, savePicks } from './detections';
 import useSensors, { isBatteryLow } from './hooks/useSensors';
 import useLatestFrames from './hooks/useLatestFrames';
 import useSameMoment from './hooks/useSameMoment';
 import useMediaQuery from './hooks/useMediaQuery';
-import { baseScope, groupHasCamera } from './scopes';
+import { baseScope, groupHasCamera, scopeName } from './scopes';
 import { getCameraList, saveCameraConfig, onSessionEnded } from './api';
 import { API_HOST } from './api';
 import './App.css';
@@ -78,6 +79,10 @@ function App() {
     // choice of them was opened from
     const [picks, setPicks] = useState(savedPicks);
     const [picksAnchor, setPicksAnchor] = useState(null);
+    // What all history is being searched for, and whether the sheet was opened
+    // to add to it
+    const [find, setFind] = useState(NO_FIND);
+    const [findFirst, setFindFirst] = useState(false);
     const [sensorCamera, setSensorCamera] = useState(null);
     // The group being created or changed: null, or { name } (null name for new)
     const [groupEditor, setGroupEditor] = useState(null);
@@ -244,6 +249,7 @@ function App() {
         setGroupEditor(null);
         setSensorCamera(null);
         setSelectedMedia(null);
+        setFind(NO_FIND);
     }, []);
 
     // Back to the sign-in page. Unlike signing out, this leaves Google signed in,
@@ -304,13 +310,23 @@ function App() {
     };
     const closePanel = useCallback(() => setPanel(null), []);
 
-    const openPicks = (button) => {
-        setPicksAnchor(button);
-        setPanel('picks');
+    const openPicks = (button, { finding = false } = {}) => {
+        // At once, so that a box to type in can have the keyboard from this tap
+        flushSync(() => {
+            setPicksAnchor(button);
+            setFindFirst(finding);
+            setPanel('picks');
+        });
     };
+    // Choosing what to fold away ends a search
     const changePicks = (next) => {
         setPicks(next);
         savePicks(next);
+        setFind(NO_FIND);
+    };
+    const findObject = (label) => {
+        setFind(({ objects, moving }) => ({ objects: objects.includes(label) ? objects : [...objects, label], moving }));
+        closePicks();
     };
     const closePicks = useCallback(() => {
         setPanel(null);
@@ -473,6 +489,7 @@ function App() {
                     onOpenAccount={() => setPanel('account')}
                     user={user}
                     picks={picks}
+                    find={find}
                     onOpenPicks={openPicks}
                 />
                 <main className={`media-viewer-panel${listStatus.noMatch ? ' no-match' : ''}`}>
@@ -487,6 +504,7 @@ function App() {
                         paused={panel === 'cameras' || panel === 'manage'}
                         seenVideos={listStatus.seenVideos}
                         beside={isBeside}
+                        find={find}
                         nearbyOpen={nearbyOpen}
                         nearbyHost={nearbyHost}
                         onOpenNearby={openNearby}
@@ -522,6 +540,8 @@ function App() {
                         nearby={isBeside ? undefined : { count: relatedClips.length, onOpen: openNearby }}
                         picks={picks}
                         onOpenPicks={openPicks}
+                        find={find}
+                        onFindChange={setFind}
                     />
                 </section>
                 {!isBeside && <div className="nearby-host" ref={setNearbyHost} />}
@@ -559,7 +579,17 @@ function App() {
                 </Sheet>
             )}
             {panel === 'picks' && (
-                <DetectionSheet picks={picks} onChange={changePicks} anchor={picksAnchor} onClose={closePicks} />
+                <DetectionSheet
+                    picks={picks}
+                    onChange={changePicks}
+                    find={find}
+                    onFind={findObject}
+                    seen={listStatus.seenToday?.split(',').filter(Boolean)}
+                    scopeName={scopeName(currentScope)}
+                    startFinding={findFirst}
+                    anchor={picksAnchor}
+                    onClose={closePicks}
+                />
             )}
             {panel === 'account' && (
                 <Sheet title="Account" onClose={closePanel}>

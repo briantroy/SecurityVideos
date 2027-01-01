@@ -1,6 +1,6 @@
 import React from 'react';
 import { PersonIcon } from './Icons';
-import { describe } from '../detections';
+import { describe, describeFound } from '../detections';
 
 // Camera names a narrow row has room for before it counts the rest
 const COMPACT_NAMES = 2;
@@ -11,7 +11,8 @@ const COMPACT_NAMES = 2;
 // compact: a phone, with less room in the row.
 // folded: shown by opening a folded line
 // nearby: where the row leads to the other cameras: { count, onOpen }
-const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, compact = false, folded = false, nearby }) => {
+// find: in a search, what was searched for, which the row names first
+const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, compact = false, folded = false, nearby, find }) => {
     const firstEvent = eventGroup[0];
     const eventDate = new Date(firstEvent.event_ts);
     const uniqueCameras = Array.from(new Set(eventGroup.map(e => e.camera_name))).filter(Boolean);
@@ -24,7 +25,7 @@ const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, compa
     ].filter(Boolean).join(' ');
     const rowClassName = ['event-row', compact && 'compact', isSelected && 'selected', !isSeen && 'unwatched', folded && 'folded']
         .filter(Boolean).join(' ');
-    const found = describe(eventGroup);
+    const found = find ? describeFound(eventGroup, find) : describe(eventGroup);
 
     const shownCameras = compact ? uniqueCameras.slice(0, COMPACT_NAMES) : uniqueCameras;
     const unshown = uniqueCameras.length - shownCameras.length;
@@ -66,6 +67,7 @@ const EventCard = ({ event: eventGroup, onSelectMedia, isSelected, isSeen, compa
                     </span>
                     <span className="event-card-found">
                         {found.person && <span className="found-person"><PersonIcon /> Person</span>}
+                        {found.hit && <span className="found-hit">{found.hit}</span>}
                         {found.text && <span className={found.known || found.person ? 'found-text' : 'found-text none'}>{found.text}</span>}
                     </span>
                 </span>
