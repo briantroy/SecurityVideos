@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import ShareSheet from './ShareSheet';
 import { KIND_ICONS } from './DetectionFilter';
 import { ShareIcon } from './Icons';
-import { KINDS, kindOf, labelsIn } from '../detections';
+import { foundOn, isFinding, KINDS, kindOf, labelsIn, NO_FIND, title } from '../detections';
 import usePlayerKeys from '../hooks/usePlayerKeys';
 import { clipTime, clockTime } from '../timeLabels';
 
@@ -24,10 +24,13 @@ const clipCount = (n) => `${n} ${n === 1 ? 'clip' : 'clips'}`;
 // beside: the player is beside the list, so it has the button that asks for the
 // other cameras and lists them under the event's clips. Otherwise the button is
 // on the event's row, and they are drawn into nearbyHost, over the list.
+// find: in a search, what was searched for, which the clips holding it are
+// tagged with
 const MediaViewer = ({
     event: eventGroup, related = NO_CLIPS, inGroup, onNewer, onOlder, onRelatedPlay,
     keysEnabled = true, paused = false,
     seenVideos = NO_CLIPS, beside = false, nearbyOpen = false, nearbyHost, onOpenNearby, onCloseNearby,
+    find = NO_FIND,
 }) => {
     // The clip picked within an event. A new event starts at its first clip.
     const [picked, setPicked] = useState({ group: null, key: null });
@@ -58,7 +61,7 @@ const MediaViewer = ({
     // The clip the event opened on, held on to so that an earlier one joining it
     // does not take its place
     const [opened, setOpened] = useState({ group: null, key: null });
-    if (own.length && opened.group !== eventId) setOpened({ group: eventId, key: own[0].object_key });
+    if (own.length && opened.group !== eventId) setOpened({ group: eventId, key: eventGroup.start || own[0].object_key });
     const indexOf = (key) => clips.findIndex(clip => clip.object_key === key);
     const pickedIndex = picked.group === eventId ? indexOf(picked.key) : -1;
     const openedIndex = opened.group === eventId ? indexOf(opened.key) : -1;
@@ -282,10 +285,14 @@ const MediaViewer = ({
     const chosen = pickedIndex >= 0;
 
     // A picture with the camera on it, the time of day, a mark for each kind of
-    // thing seen, and a tick once watched
+    // thing seen, and a tick once watched. In a search, what was searched for is
+    // named, and the only other mark is for a person.
     const tile = (clip, index) => {
-        const found = labelsIn([clip]);
-        const kinds = KINDS.filter(({ id }) => found.some(label => kindOf(label) === id));
+        const searched = isFinding(find) ? [...new Set(foundOn(clip, find))] : [];
+        // The tag says it even of a thing that stayed put
+        const found = [...new Set([...searched, ...labelsIn([clip])])];
+        const kinds = KINDS.filter(({ id }) => (!isFinding(find) || (id === 'person' && !searched.includes('person')))
+            && found.some(label => kindOf(label) === id));
         const camera = clip.camera_name || 'camera';
         const seen = seenVideos.includes(clip.object_key);
         const time = clipTime(clip.event_ts);
@@ -303,6 +310,7 @@ const MediaViewer = ({
                 <span className="strip-name">{clip.camera_name}</span>
                 <span className="strip-time">{time}</span>
                 {seen && <span className="strip-seen" aria-hidden="true">✓</span>}
+                {searched.length > 0 && <span className="strip-tag" aria-hidden="true">{searched.map(title).join(', ')}</span>}
                 {kinds.length > 0 && (
                     <span className="strip-marks" aria-hidden="true">
                         {kinds.map(({ id }) => {

@@ -13,7 +13,7 @@ const ago = (time) => {
 // Name of the current view, how fresh it is, and the actions that go with it
 function ViewHeader({
     scope, updatedAt, refreshing, onRefresh, onOpenViews, onGoToTime, onOpenAccount, user,
-    compact, onlyUnwatched, onToggleUnwatched, picks = [], onOpenPicks,
+    compact, onlyUnwatched, onToggleUnwatched, picks = [], find, onOpenPicks,
 }) {
     const [, setTick] = useState(0);
     useEffect(() => {
@@ -37,7 +37,7 @@ function ViewHeader({
                 </h1>
                 {!compact && <span className="view-subtitle">{status}</span>}
             </div>
-            {compact && <DetectionButton picks={picks} onOpen={onOpenPicks} />}
+            {compact && <DetectionButton picks={picks} find={find} onOpen={onOpenPicks} />}
             {compact && (
                 <button type="button" className="unwatched-chip" aria-pressed={Boolean(onlyUnwatched)} onClick={onToggleUnwatched}>
                     <span>Unwatched</span>

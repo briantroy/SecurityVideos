@@ -25,6 +25,18 @@ FILTERED_QUERY_LIMIT = 100
 # with less than this left we return what we have (or, lower still, nothing).
 STOP_WITH_RESULTS_MS = 15000
 STOP_EMPTY_MS = 8000
+# Searching by object reads the records and matches them here, as a DynamoDB
+# filter cannot look inside the list of what was seen in a clip. One request
+# covers this much history, or this many videos, and stops after this long.
+SEARCH_SPAN_MS = 7 * 24 * 3600 * 1000
+SEARCH_CLIPS = 3000
+SEARCH_MS = 10000
+SEARCH_PAGE = 500
+# A run of videos longer than this may be split between two pages
+SEARCH_EVENT_CLIPS = 500
+MAX_OBJECTS = 20
+# The app shows videos recorded this close together as one event
+SAME_EVENT_MS = 60000
 
 
 class DecimalEncoder(json.JSONEncoder):
@@ -75,7 +87,25 @@ def lambda_handler(event, context):
     older_than_ts = to_int(qs.get('older_than_ts'), None)
     newer_than_ts = to_int(qs.get('newer_than_ts'), None)
 
-    if camera_name:
+    objects = wanted_objects(qs.get('objects'))
+    searched = None
+
+    if objects:
+        moving_only = qs.get('moving') == '1'
+        if camera_name:
+            clips = camera_clips(dyndb.Table('security_alarm_videos'), camera_name, older_than_ts)
+        else:
+            clips = timeline_clips(
+                dyndb.Table('security_video_timeline'),
+                qs.get('video_date') or time.strftime('%Y-%m-%d'), older_than_ts,
+                build_filter(qs['filter']) if 'filter' in qs else None)
+        # Of all cameras together, the app lists every video by itself
+        together = bool(camera_name) or 'filter' in qs
+        items, next_key, back_to, checked_back_to = search(
+            clips, objects, moving_only, together, num_results, context)
+        searched = {'objects': sorted(objects), 'moving': moving_only,
+                    'back_to': back_to, 'checked_back_to': checked_back_to}
+    elif camera_name:
         # One camera's history is a single index, so one query is enough. There
         # is a next page only when DynamoDB says so.
         page = query_camera(dyndb, camera_name, num_results, older_than_ts, newer_than_ts)
@@ -92,14 +122,17 @@ def lambda_handler(event, context):
             items, next_key = read_timeline(
                 table, video_date, older_than_ts, num_results, filter_expression, context)
 
-    print("camera={} filter={} requested={} returned={} next={}".format(
-        camera_name, qs.get('filter'), num_results, len(items), next_key))
+    print("camera={} filter={} objects={} requested={} returned={} next={}".format(
+        camera_name, qs.get('filter'), sorted(objects), num_results, len(items), next_key))
 
     response = generate_signed_uri({
         'Items': items,
         'Count': len(items),
         'LastEvaluatedKey': next_key
     })
+    if searched:
+        # Also how the app knows that it was searched, and not just listed
+        response['Searched'] = searched
     return {
         "statusCode": 200,
         "headers": cors_headers,
@@ -174,6 +207,109 @@ def read_timeline(table, video_date, older_than_ts, num_results, filter_expressi
     if older_than_ts is not None:
         next_key['event_ts'] = older_than_ts
     return items, next_key
+
+
+def wanted_objects(text):
+    """ The names being searched for, from 'truck,traffic light'. """
+    names = [name.replace('+', ' ').strip().lower() for name in (text or '').split(',')]
+    return set([name for name in names if name][:MAX_OBJECTS])
+
+
+def holds(clip, objects, moving_only):
+    """ Whether one of the objects was seen in a video. """
+    return any(
+        found.get('label') in objects and (not moving_only or found.get('moved') is not False)
+        for found in clip.get('objects') or [])
+
+
+def pages(table, **query):
+    """ Every page of a query. """
+    while True:
+        page = table.query(**query)
+        yield page
+        if not page.get('LastEvaluatedKey'):
+            return
+        query['ExclusiveStartKey'] = page['LastEvaluatedKey']
+
+
+def timeline_clips(table, video_date, older_than_ts, filter_expression):
+    """
+    The all-camera timeline, newest first from video_date backwards, as
+    (video, the day it is filed under).
+    """
+    empty_days = 0
+    while video_date is not None and empty_days < MAX_EMPTY_DAYS:
+        key_cond = Key('capture_date').eq(video_date)
+        if older_than_ts is not None:
+            key_cond = key_cond & Key('event_ts').lt(older_than_ts)
+        query = {'KeyConditionExpression': key_cond, 'ScanIndexForward': False, 'Limit': SEARCH_PAGE}
+        if filter_expression is not None:
+            query['FilterExpression'] = filter_expression
+        day_has_videos = False
+        for page in pages(table, **query):
+            day_has_videos = day_has_videos or page.get('ScannedCount', 0) > 0
+            for clip in page.get('Items', []):
+                yield clip, video_date
+        empty_days = 0 if day_has_videos else empty_days + 1
+        older_than_ts = None
+        video_date = previous_day(video_date)
+
+
+def camera_clips(table, camera_name, older_than_ts):
+    """ One camera's videos, newest first, as (video, None): not filed by day. """
+    key_cond = Key('camera_name').eq(camera_name)
+    if older_than_ts is not None:
+        key_cond = key_cond & Key('event_ts').lt(older_than_ts)
+    for page in pages(table, KeyConditionExpression=key_cond, ScanIndexForward=False, Limit=SEARCH_PAGE):
+        for clip in page.get('Items', []):
+            yield clip, None
+
+
+def search(clips, objects, moving_only, together, num_results, context):
+    """
+    The events holding one of the objects, newest first.
+
+    clips: (video, day) pairs, newest first. together: whether videos close in
+    time are one event, which is then returned whole.
+
+    Returns (items, next_key, back_to, checked_back_to): where the next page
+    starts (None when there is nothing older), and the times of the oldest video
+    looked at and of the oldest one the detector had checked.
+    """
+    allowed = context.get_remaining_time_in_millis()
+    budget = min(SEARCH_MS, allowed // 2)
+    found, event = [], []
+    read = 0
+    oldest = cutoff = checked_back_to = None
+
+    def close():
+        if any(holds(clip, objects, moving_only) for clip in event):
+            found.extend(event)
+
+    for clip, day in clips:
+        timestamp = int(clip['event_ts'])
+        starts_event = (not event or not together or oldest - timestamp > SAME_EVENT_MS
+                        or len(event) >= SEARCH_EVENT_CLIPS)
+        if event and starts_event:
+            close()
+            event = []
+            # Only stop between events, so that none is cut in two
+            if (len(found) >= num_results or read >= SEARCH_CLIPS or timestamp < cutoff
+                    or allowed - context.get_remaining_time_in_millis() >= budget):
+                next_key = {'event_ts': oldest}
+                if day is not None:
+                    next_key['capture_date'] = day
+                return found, next_key, oldest, checked_back_to
+        if cutoff is None:
+            cutoff = timestamp - SEARCH_SPAN_MS
+        event.append(clip)
+        read += 1
+        oldest = timestamp
+        if 'objects' in clip:
+            checked_back_to = timestamp
+
+    close()
+    return found, None, oldest, checked_back_to
 
 
 def query_camera(dyndb, camera_name, num_results, older_than_ts, newer_than_ts):

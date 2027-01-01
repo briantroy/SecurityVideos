@@ -14,6 +14,30 @@ export const KINDS = [
 const VEHICLES = ['bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat'];
 const ANIMALS = ['bird', 'cat', 'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe'];
 
+// Every name the detector can give. Searching is for one of these.
+export const LABELS = [
+    'person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat',
+    'traffic light', 'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat', 'dog',
+    'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe', 'backpack', 'umbrella',
+    'handbag', 'tie', 'suitcase', 'frisbee', 'skis', 'snowboard', 'sports ball', 'kite',
+    'baseball bat', 'baseball glove', 'skateboard', 'surfboard', 'tennis racket', 'bottle',
+    'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple', 'sandwich',
+    'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake', 'chair', 'couch',
+    'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 'mouse', 'remote',
+    'keyboard', 'cell phone', 'microwave', 'oven', 'toaster', 'sink', 'refrigerator', 'book',
+    'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush',
+];
+
+// The names to offer for what has been typed, matching the start of any word:
+// those seen today first, people before the rest
+export const suggestLabels = (typed, seen = []) => {
+    const wanted = typed.trim().toLowerCase();
+    const rank = (label) => (seen.includes(label) ? 0 : 2) + (label === 'person' ? 0 : 1);
+    return LABELS
+        .filter(label => label.startsWith(wanted) || label.split(' ').some(word => word.startsWith(wanted)))
+        .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+};
+
 export const kindOf = (label) => {
     if (label === 'person') return 'person';
     if (VEHICLES.includes(label)) return 'vehicle';
@@ -75,6 +99,36 @@ export const filterLabel = (picks) => {
     const names = KINDS.filter(kind => picks.includes(kind.id)).map(kind => kind.short || kind.name);
     if (!names.length) return 'Filter';
     return names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0];
+};
+
+// A search through all history for things by name: { objects, moving }, where
+// moving leaves out what stayed put. It is not kept: the app opens on what is new.
+export const NO_FIND = { objects: [], moving: false };
+
+export const isFinding = (find) => find.objects.length > 0;
+
+// What was searched for that is on a clip
+export const foundOn = (clip, { objects, moving }) => (clip.objects || [])
+    .filter(found => objects.includes(found.label) && (!moving || found.moved !== false))
+    .map(found => found.label);
+
+export const holds = (clips, find) => clips.some(clip => foundOn(clip, find).length > 0);
+
+export const findLabel = ({ objects }) => `${title(objects[0])}${objects.length > 1 ? ` +${objects.length - 1}` : ''}`;
+
+/**
+ * What an event's row says in a search: what was searched for, then the rest.
+ * @returns {{hit: string, person: boolean, text: string}}
+ */
+export const describeFound = (clips, find) => {
+    const got = [...new Set(clips.flatMap(clip => foundOn(clip, find)))];
+    const still = got.length > 0 && !holds(clips, { ...find, moving: true });
+    const others = labelsIn(clips).filter(label => !find.objects.includes(label));
+    return {
+        hit: got.map(title).join(', '),
+        person: others.includes('person'),
+        text: [still && 'not moving', ...others.filter(label => label !== 'person').map(title)].filter(Boolean).join(' · '),
+    };
 };
 
 // The picks are remembered on each device

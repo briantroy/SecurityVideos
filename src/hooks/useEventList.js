@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { getEvents } from '../api';
-import { isChecked } from '../detections';
+import { foundOn, isChecked, isFinding, NO_FIND } from '../detections';
 import { groupClips } from '../eventGroups';
 import { dayName, daysToCheck, eventsSince, newestOf, nextDay } from '../newEvents';
 import { baseScope, isSearch, searchTime } from '../scopes';
@@ -17,6 +17,18 @@ const RECHECK_EVERY_MS = 60 * 1000;
 const RECHECK_SOON_MS = 10 * 60 * 1000;
 // Stored instead of a message when the session has ended, which App reports
 export const SIGNED_OUT = 'signed-out';
+const CANNOT_SEARCH = 'The server can’t search by object yet.';
+// A search asks again by itself until it has looked this far back, or has found
+// this many videos, but no more than this many times. Older ones are asked for.
+const STEP_SPAN_MS = 6 * 24 * 60 * 60 * 1000;
+const STEP_CLIPS = 20;
+const STEP_REQUESTS = 10;
+const NO_CLIPS = [];
+
+const earliest = (...times) => {
+    const known = times.filter(Boolean);
+    return known.length ? Math.min(...known) : null;
+};
 
 // The all-camera and group lists are filed by day; one camera's history is not
 const isDaily = (view) => view === 'latest' || view.startsWith('filter:');
@@ -30,8 +42,10 @@ const isDaily = (view) => view === 'latest' || view.startsWith('filter:');
  * @param {function} onFirstEvent - the first event of an empty list has arrived
  * @param {function} onAdding - the list is about to change: (clips as they will be, clips as they are)
  * @param {boolean} eager - look often for what the detector has found
+ * @param {object} find - what to search all history for, if anything. The list
+ * is then what the server found, and new videos are not added to it.
  */
-export default function useEventList({ scope, user, watched, idleKey, onReload, onFirstEvent, onAdding, eager = false }) {
+export default function useEventList({ scope, user, watched, idleKey, onReload, onFirstEvent, onAdding, eager = false, find = NO_FIND }) {
     const [clips, setClips] = useState([]);
     const [lastKey, setLastKey] = useState(null); // where the next page starts: { event_ts, capture_date }
     const [loading, setLoading] = useState(false);
@@ -39,6 +53,14 @@ export default function useEventList({ scope, user, watched, idleKey, onReload, 
     const [reachedEnd, setReachedEnd] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
     const [updatedAt, setUpdatedAt] = useState(null);
+    // How far a search has got: { backTo, checkedTo }, the times of the oldest
+    // video looked at and of the oldest one the detector had checked
+    const [searched, setSearched] = useState(null);
+    const stepRef = useRef(null); // where the search last started from by request
+    // What the clips held are the answer to
+    const finding = isFinding(find);
+    const key = finding ? `${scope} ${find.objects.join()} ${find.moving}` : scope;
+    const [loadedKey, setLoadedKey] = useState(null);
     // Each (re)load of a view gets a number, so late answers for an old view are ignored
     const viewRef = useRef(0);
     const loadingRef = useRef(null); // number of the view with a request in flight
@@ -82,6 +104,11 @@ export default function useEventList({ scope, user, watched, idleKey, onReload, 
         if (searchAt === null) localStorage.setItem('lastNonSearchScope', scope);
 
         const options = { num_results: 50 };
+        if (finding) {
+            options.objects = find.objects.join();
+            if (find.moving) options.moving = 1;
+            if (!loadMore) stepRef.current = { from: searchAt ?? Date.now(), found: 0, requests: 0 };
+        }
         let ahead = [];
         if (loadMore && lastKey) {
             if (lastKey.event_ts) options.older_than_ts = lastKey.event_ts;
@@ -93,7 +120,7 @@ export default function useEventList({ scope, user, watched, idleKey, onReload, 
                 // The server applies the time only to the first day it reads, so
                 // the cameras' next day is asked about separately
                 ahead = eventsSince(view, 1, [nextDay(dayName(searchAt))], null)
-                    .then(answer => answer.items || [])
+                    .then(answer => (answer.items || []).filter(clip => !finding || foundOn(clip, find).length))
                     .catch(err => {
                         console.warn('Failed to look at the next day:', err);
                         return [];
@@ -114,6 +141,12 @@ export default function useEventList({ scope, user, watched, idleKey, onReload, 
                 data.watched?.then(answer => watched.applyAnswer(answer, before));
                 if (viewRef.current !== current) return;
 
+                // A server that has not been updated ignores the search and lists everything
+                if (finding && !data.Searched) {
+                    setError(CANNOT_SEARCH);
+                    return;
+                }
+
                 if (!loadMore) setUpdatedAt(Date.now());
                 let next = data.LastEvaluatedKey || null;
                 // Getting back the key we just sent means asking again would never end
@@ -125,6 +158,15 @@ export default function useEventList({ scope, user, watched, idleKey, onReload, 
 
                 // With nothing here and a next page, useLoadAhead asks again
                 const items = inSearch([...early, ...data.Items]);
+                if (finding) {
+                    const { back_to: backTo, checked_back_to: checkedTo } = data.Searched;
+                    stepRef.current.found += items.length;
+                    stepRef.current.requests += 1;
+                    setSearched(previous => ({
+                        backTo: earliest(loadMore && previous?.backTo, backTo),
+                        checkedTo: earliest(loadMore && previous?.checkedTo, checkedTo),
+                    }));
+                }
                 if (!items.length) return;
 
                 if (!loadMore) clipsRef.current = [];
@@ -157,13 +199,22 @@ export default function useEventList({ scope, user, watched, idleKey, onReload, 
         setReachedEnd(false);
         setRefreshing(false);
         setUpdatedAt(null);
+        setSearched(null);
+        setLoadedKey(key);
         onReload();
         load();
     };
 
     useEffect(() => {
         reload();
-    }, [scope]);
+    }, [key]);
+
+    // A search asks for more by itself while it has little to show for it
+    useEffect(() => {
+        const step = stepRef.current;
+        if (!finding || loading || error || !lastKey || !searched?.backTo) return;
+        if (step.requests < STEP_REQUESTS && step.found < STEP_CLIPS && step.from - searched.backTo < STEP_SPAN_MS) load(true);
+    }, [loading, searched]);
 
     // Recent clips on screen that the detector had not looked at, newest first
     const waiting = (age = RECHECK_MS) => clipsRef.current.filter(clip => !isChecked(clip) && clip.event_ts > Date.now() - age);
@@ -253,14 +304,14 @@ export default function useEventList({ scope, user, watched, idleKey, onReload, 
 
     useEffect(() => {
         const timer = setInterval(() => {
-            // A date search stays as asked for
-            if (!isSearch(scope)) refreshRef.current();
+            // A date search and a search for objects stay as asked for
+            if (!isSearch(scope) && !finding) refreshRef.current();
         }, REFRESH_EVERY_MS);
         return () => clearInterval(timer);
-    }, [idleKey, scope]);
+    }, [idleKey, key]);
 
     useEffect(() => {
-        if (!eager || isSearch(scope)) return undefined;
+        if (!eager || isSearch(scope) || finding) return undefined;
         const timer = setInterval(() => {
             if (document.visibilityState === 'visible' && waiting(RECHECK_SOON_MS).length) refreshRef.current({ quiet: true });
         }, RECHECK_EVERY_MS);
@@ -277,9 +328,9 @@ export default function useEventList({ scope, user, watched, idleKey, onReload, 
         hiddenAtRef.current = null;
         // A date search is a fixed point in the past, so leave it alone
         if (!away || isSearch(scope)) return;
-        if (away >= RELOAD_AFTER_AWAY_MS || !newestRef.current) {
+        if (away >= RELOAD_AFTER_AWAY_MS || (!finding && !newestRef.current)) {
             reload();
-        } else {
+        } else if (!finding) {
             refresh();
         }
     };
@@ -289,10 +340,22 @@ export default function useEventList({ scope, user, watched, idleKey, onReload, 
         return () => document.removeEventListener('visibilitychange', listener);
     }, []);
 
+    // Until a change of view or search has emptied the list, what is held answers the last one
+    const current = loadedKey === key;
+
     return {
-        clips, together, lastKey, loading, error, reachedEnd, refreshing, updatedAt,
+        clips: current ? clips : NO_CLIPS,
+        lastKey: current ? lastKey : null,
+        searched: current ? searched : null,
+        together, loading, error, reachedEnd: current && reachedEnd, refreshing, updatedAt,
         loadOlder: () => load(true),
+        // Looks further into the past than a search has so far
+        searchFurther: () => {
+            stepRef.current = { from: searched.backTo, found: 0, requests: 0 };
+            load(true);
+        },
         retry: () => load(Boolean(lastKey)),
-        refresh: () => refresh(),
+        // A search is done again from the start
+        refresh: () => (finding ? reload() : refresh()),
     };
 }

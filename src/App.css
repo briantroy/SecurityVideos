@@ -711,7 +711,7 @@ select:focus-visible {
 
 .day-heading {
   position: sticky;
-  top: 0;
+  top: var(--find-height, 0px);
   z-index: 1;
   box-sizing: border-box;
   height: 29px;
@@ -741,7 +741,7 @@ select:focus-visible {
 /* The playing event stays in sight however far the list is scrolled */
 .event-row.selected {
   position: sticky;
-  top: 29px;
+  top: calc(var(--find-height, 0px) + 29px);
   bottom: env(safe-area-inset-bottom);
   z-index: 2;
   background: var(--soft);
@@ -761,7 +761,7 @@ select:focus-visible {
   border: 0;
   background: none;
   text-align: left;
-  scroll-margin-top: 29px;
+  scroll-margin-top: calc(var(--find-height, 0px) + 29px);
 }
 
 .event-card-thumbnail {
@@ -1987,6 +1987,227 @@ select:focus-visible {
   color: var(--mut);
 }
 
+/* ---------- Searching all history for an object ---------- */
+.find-open,
+.find-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--acc);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--mut);
+}
+
+.find-open {
+  width: 100%;
+  color: var(--ink);
+  font-size: 15px;
+  text-align: left;
+}
+
+.find-field input {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font-size: 16px; /* smaller and an iPhone zooms in on it */
+}
+
+.find-scope,
+.find-unknown {
+  margin: 0;
+  color: var(--mut);
+  font-size: 12px;
+}
+
+.find-unknown {
+  padding: 12px 4px;
+  font-size: 14px;
+}
+
+.find-option {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font-size: 16px;
+  text-align: left;
+}
+
+.find-option span:first-child {
+  flex: 1;
+}
+
+.find-seen {
+  color: var(--mut);
+  font-size: 12px;
+}
+
+.find-picked {
+  width: 16px;
+  color: var(--acc);
+}
+
+/* A full screen on a phone, with the box at the top, clear of the keyboard */
+.sheet.detection-sheet.finding {
+  height: 92vh;
+  height: 92dvh;
+  max-height: 92vh;
+  max-height: 92dvh;
+  overflow: hidden;
+}
+
+.sheet.detection-sheet.finding > .find-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.detection-choices.paused {
+  opacity: 0.45;
+}
+
+/* What is searched for, over the results */
+.find-bar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.find-chip,
+.find-more {
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.find-chip span {
+  display: block;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  background: var(--acc);
+  color: var(--onacc);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.find-more {
+  width: 44px;
+  border-radius: 999px;
+  color: var(--acc);
+  font-size: 22px;
+}
+
+.find-motion {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+}
+
+.find-motion label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.find-motion input {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 2px solid var(--mut);
+  border-radius: 50%;
+}
+
+.find-motion input:checked {
+  border-color: var(--acc);
+  background: radial-gradient(circle, var(--acc) 0 4px, transparent 5px);
+}
+
+.found-hit {
+  flex: none;
+  margin-right: 5px;
+  color: var(--acc);
+  font-weight: 700;
+}
+
+.event-row.compact .found-hit {
+  margin-right: 0;
+}
+
+.strip-tag {
+  position: absolute;
+  left: 2px;
+  bottom: 18px;
+  max-width: calc(100% - 26px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--acc);
+  color: var(--onacc);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.find-progress {
+  margin-left: 8px;
+  font-size: 13px;
+}
+
+.find-end p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+/* A long name gives way on the button */
+.detection-button span {
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A narrow phone keeps the room for the camera's name; the search bar names the object in full */
+@media (max-width: 420px) {
+  .view-header .detection-button span {
+    max-width: 5em;
+  }
+}
+
 /* Pulling the list down does this on a touch screen held upright */
 @media (hover: none) and (pointer: coarse) {
   .view-header .refresh-button.pull-covers {
@@ -2100,6 +2321,14 @@ select:focus-visible {
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   }
 
+  .sheet-backdrop.anchored .sheet.detection-sheet.finding {
+    height: auto;
+  }
+
+  .sheet.detection-sheet.finding > .find-list {
+    max-height: 300px;
+  }
+
   .clip-strip {
     gap: 6px;
   }
@@ -2185,6 +2414,28 @@ select:focus-visible {
     bottom: -20px;
     margin-bottom: -20px;
     padding-bottom: 20px;
+  }
+}
+
+/* ---------- Searching with an on-screen keyboard ---------- */
+@media (hover: none) and (pointer: coarse) {
+  .sheet.detection-sheet.finding > .find-list {
+    padding-bottom: 45vh;
+  }
+}
+
+/* A tablet: the popover moves to the top of the screen, clear of the keyboard */
+@media (min-width: 700px) and (min-height: 500px) and (hover: none) and (pointer: coarse) {
+  .sheet-backdrop.anchored .sheet.detection-sheet.finding {
+    top: calc(env(safe-area-inset-top) + 8px) !important;
+    bottom: auto !important;
+    max-height: 50vh !important;
+    max-height: 50dvh !important;
+  }
+
+  .sheet.detection-sheet.finding > .find-list {
+    max-height: none;
+    padding-bottom: 0;
   }
 }
 
@@ -2440,7 +2691,8 @@ select:focus-visible {
     white-space: normal;
   }
 
-  .event-row.compact.selected .found-person {
+  .event-row.compact.selected .found-person,
+  .event-row.compact.selected .found-hit {
     margin-right: 5px;
   }
 
@@ -2588,11 +2840,11 @@ select:focus-visible {
   }
 
   .event-row.selected {
-    top: 22px;
+    top: calc(var(--find-height, 0px) + 22px);
   }
 
   .event-row .event-card {
-    scroll-margin-top: 22px;
+    scroll-margin-top: calc(var(--find-height, 0px) + 22px);
   }
 
   /* With no tab bar, these reach the bottom of the screen, and Done leads back */
