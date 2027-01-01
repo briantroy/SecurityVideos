@@ -17,8 +17,13 @@ vi.mock('../components/Sidebar', () => ({ default: () => <div data-testid="sideb
 
 vi.mock('../components/SensorSheet', () => ({ default: () => null }));
 
-vi.mock('../components/Timeline', () => ({ default: ({ scope }) => (
-  <div data-testid="timeline">Timeline: {scope}</div>
+vi.mock('../components/Timeline', () => ({ default: ({ scope, find, onOpenPicks }) => (
+  <div data-testid="timeline">
+    Timeline: {scope}
+    <button type="button" onClick={(e) => onOpenPicks(e.currentTarget)}>open filter</button>
+    <button type="button" onClick={(e) => onOpenPicks(e.currentTarget, { finding: true })}>search for more</button>
+    <span data-testid="find">{find?.objects.join()}</span>
+  </div>
 ) }));
 
 vi.mock('../components/MediaViewer', () => ({ default: ({ event }) => (
@@ -228,5 +233,54 @@ describe('App', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Sign-in didn’t work: Google account must be in domain example.com. Please try again.');
     console.error.mockRestore();
+  });
+
+  describe('searching for an object', () => {
+    const signedIn = async () => {
+      fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ name: 'Test User', email: 't@brianandkelly.ws', picture: 'p' }) });
+      getCameraList.mockResolvedValueOnce({ cameras: [], filters: {} });
+      render(<App />);
+      return screen.findByRole('button', { name: 'open filter' });
+    };
+    const click = (name) => fireEvent.click(screen.getByRole('button', { name }));
+    const box = () => screen.getByRole('searchbox', { name: 'Object to find' });
+    const found = () => screen.getByTestId('find').textContent;
+
+    test('is typed for in the filter sheet, and picked', async () => {
+      fireEvent.click(await signedIn());
+      click('Find an object in all history');
+
+      expect(box()).toHaveFocus();
+      fireEvent.change(box(), { target: { value: 'deer' } });
+      expect(screen.getByText(/cannot recognise “deer”/)).toBeInTheDocument();
+      fireEvent.change(box(), { target: { value: 'tru' } });
+      click('Truck');
+
+      expect(found()).toBe('truck');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    test('can be added to, with the box ready to type in', async () => {
+      await signedIn();
+      click('search for more');
+      expect(box()).toHaveFocus();
+      fireEvent.change(box(), { target: { value: 'dog' } });
+      fireEvent.submit(box().closest('form'));
+
+      expect(found()).toBe('dog');
+    });
+
+    test('ends when a kind of thing is picked to fold by', async () => {
+      await signedIn();
+      click('search for more');
+      click('Dog');
+      click('open filter');
+      expect(screen.getByText('Paused while you are searching:')).toBeInTheDocument();
+
+      click(/^People/);
+
+      expect(found()).toBe('');
+      expect(localStorage.getItem('seen-filter')).toBe('["person"]');
+    });
   });
 });

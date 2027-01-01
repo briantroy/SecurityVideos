@@ -31,8 +31,9 @@ function Sheet({ title, onClose, closeLabel = 'Done', className = '', anchor, ch
         window.addEventListener('resize', place);
         return () => window.removeEventListener('resize', place);
     }, [anchor]);
+    // Unless something inside has taken the focus, as a box to type in does
     useEffect(() => {
-        dialogRef.current.focus();
+        if (!dialogRef.current.contains(document.activeElement)) dialogRef.current.focus();
     }, []);
 
     useEffect(() => {

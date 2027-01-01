@@ -50,6 +50,12 @@ Changed here on 2026-12-31, and live only once the script has been run. All of t
 | `last5Videos_v3`, `camera-images-api_v2` | At most 200 results in one request. |
 | `UserSeenVideos_v2`, `video-event-view` | A signed-in email is required. Errors carry no internal detail. |
 
+Search by object, live only once the script has been run. It also works with the web app as it was before the change; the search in the web app needs it, and says so until then. No new permissions or settings.
+
+| Function | Change |
+|---|---|
+| `last5Videos_v3` | `objects` (names, separated by commas) returns only events holding one of them, going back through history; `moving=1` leaves out things that did not move. Each page looks back at most seven days, and says how far it got. Requests without `objects` are answered as before. |
+
 ## Settings
 
 Every function uses the handler `lambda_function.lambda_handler`. Layers and environment variable values are not included.

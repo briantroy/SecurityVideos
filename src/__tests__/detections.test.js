@@ -1,4 +1,7 @@
-import { describe as say, describeHidden, filterLabel, foldRows, kindOf, labelsIn, matches, savedPicks, savePicks } from '../detections';
+import {
+    describe as say, describeFound, describeHidden, filterLabel, findLabel, foldRows, foundOn, holds, kindOf,
+    LABELS, labelsIn, matches, savedPicks, savePicks, suggestLabels,
+} from '../detections';
 
 const seen = (label, moved = true) => ({ label, score: 0.8, frames: 3, moved });
 const clip = (...objects) => ({ objects });
@@ -89,4 +92,42 @@ describe('folding the list', () => {
     expect(shape(foldRows(rows, ['person'], {}, 'b', dayOf))).toEqual(['ab', 'a', 'b', 'c', 'd', 'e']);
     expect(shape(foldRows(rows, ['person'], { a: false, b: false }, 'b', dayOf))).toEqual(['ab', 'c', 'd', 'e']);
   });
+});
+
+describe('searching for an object', () => {
+    const truck = { objects: ['truck'], moving: false };
+    const movingTruck = { objects: ['truck'], moving: true };
+
+    test('knows the detector’s eighty names', () => {
+        expect(new Set(LABELS).size).toBe(80);
+    });
+
+    test('offers what matches the start of any word, what was seen today first', () => {
+        expect(suggestLabels('tr', ['truck'])).toEqual(['truck', 'traffic light', 'train']);
+        expect(suggestLabels(' Dog ')).toEqual(['dog', 'hot dog']);
+        expect(suggestLabels('deer')).toEqual([]);
+        expect(suggestLabels('', ['car', 'person']).slice(0, 3)).toEqual(['person', 'car', 'airplane']);
+    });
+
+    test('counts a thing that stayed put unless only moving ones are wanted', () => {
+        const parked = clip(seen('truck', false), seen('car'));
+        expect(foundOn(parked, truck)).toEqual(['truck']);
+        expect(foundOn(parked, movingTruck)).toEqual([]);
+        expect(holds([unchecked, parked], truck)).toBe(true);
+        expect(holds([unchecked], truck)).toBe(false);
+    });
+
+    test('names what was searched for, then the rest', () => {
+        expect(describeFound([clip(seen('truck'), seen('car')), clip(seen('person'))], truck))
+            .toEqual({ hit: 'Truck', person: true, text: 'Car' });
+        expect(describeFound([clip(seen('truck', false))], truck)).toEqual({ hit: 'Truck', person: false, text: 'not moving' });
+        // a person searched for is not named twice
+        expect(describeFound([clip(seen('person'))], { objects: ['person'], moving: false }))
+            .toEqual({ hit: 'Person', person: false, text: '' });
+    });
+
+    test('says on the button what is searched for', () => {
+        expect(findLabel(truck)).toBe('Truck');
+        expect(findLabel({ objects: ['traffic light', 'dog'] })).toBe('Traffic light +1');
+    });
 });
